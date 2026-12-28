@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#c9d0d9">
+<meta name="description" content="Drive the Saarthi rover and its robotic arm over Bluetooth, by touch or by voice.">
+<title>Saarthi</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/yatra-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body data-link="practice" data-drive="STOP" data-mode="remote">
+<header>
+  <h1>Saarthi</h1>
+  <p id="status" role="status">No rover connected, practising</p>
+  <div id="modes" role="group" aria-label="Mode"><button data-to="remote" aria-pressed="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M17 2c-9 3-9 17 0 20M17 2v20M21 12H3M7 8.500L3 12l4 3.500M21 9l-2 3 2 3"/></svg>Remote</button><button data-to="voice" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.500c5 3 6.500 7 5.500 10.500S14.500 17 12 17s-4.500-1.500-5.500-5S7 4.500 12 1.500z" fill="#1c9c86"/><circle cx="12" cy="11" r="4" fill="#ffc02e"/><circle cx="12" cy="11.500" r="2.200" fill="#12206e"/><path d="M12 17v6" stroke="currentColor" stroke-width="2"/></svg>Voice</button></div>
+  <button id="settingsBtn" class="plain">Settings</button>
+  <button id="connectBtn">Connect rover</button>
+  <button id="stopBtn" class="stop">STOP</button>
+</header>
+
+<main>
+  <section id="drive" class="panel" aria-label="Drive">
+    <svg id="wheel" viewBox="-100 -100 200 200" role="group" aria-label="Hold a direction to drive">
+      <circle class="plate" r="99"/>
+      <g id="spokes" aria-hidden="true"></g>
+      <g id="sectors"></g>
+      <g id="hub" role="button" tabindex="0" aria-label="Stop the wheels"><circle r="25"/><rect x="-8" y="-8" width="16" height="16" rx="2"/></g>
+    </svg>
+    <label class="slide" for="speed"><span>Speed</span><output id="speedVal">70%</output></label>
+    <input type="range" id="speed" min="20" max="100" step="5" value="70">
+  </section>
+
+  <section id="stage" aria-label="The rover">
+    <div id="view"></div>
+    <p id="warn" role="alert" hidden></p>
+    <div id="talk">
+      <button id="mic" aria-pressed="false" aria-label="Speak a command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3M8.5 21h7"/></svg></button>
+      <div class="words"><p id="heard" aria-live="polite"></p><p id="hint"></p></div>
+      <form id="typeForm"><input id="typeBox" type="text" autocomplete="off" placeholder="Or type it" aria-label="Type a command"><button>Send</button></form>
+    </div>
+  </section>
+
+  <section id="arm" class="panel" aria-label="Arm">
+    <div id="joints"></div>
+    <div class="moves">
+      <button data-move="pick" class="main">Pick up</button><button data-move="put" class="main">Put down</button>
+      <button data-move="home">Home</button><button data-move="carry">Carry</button><button data-move="wave">Wave</button>
+    </div>
+    <div class="mine">
+      <p><b>My moves</b> <span id="count"></span></p>
+      <button id="saveBtn">Save position</button><button id="playBtn">Play</button><button id="undoBtn">Remove last</button>
+    </div>
+  </section>
+  <section id="voice" class="panel" aria-label="What you can say">
+    <h2>Say it</h2>
+    <dl id="servoTalk"></dl>
+    <dl>
+      <dt>Arm</dt><dd>pick it up, put it down, arm home, wave</dd>
+      <dt>Drive</dt><dd>go forward, go back 50 cm, turn left, faster</dd>
+      <dt>Any time</dt><dd>stop, remote mode</dd>
+    </dl>
+    <button id="helpBtn">Everything you can say</button>
+  </section>
+</main>
+
+<dialog id="help">
+  <h2>What you can say</h2>
+  <div class="cols">
+    <div><h3>Each servo by name</h3><ul>
+      <li>base left, base right, base 120</li><li>shoulder up, shoulder down, shoulder 60</li><li>elbow up, elbow down, elbow 45</li><li>gripper open, gripper close, gripper 100</li><li>elbow up a little, base left 40 degrees</li></ul>
+      <h3>Whole arm</h3><ul><li>arm up, arm down, arm left, arm right</li><li>pick it up, put it down</li><li>arm home, carry, wave</li><li>save position, play my moves</li></ul></div>
+    <div><h3>Driving</h3><ul><li>go forward, go back</li><li>turn left, turn right 45 degrees, turn around</li><li>go forward 50 cm, go back for 3 seconds</li><li>keep going forward</li><li>faster, slower, speed 50</li><li>stop</li></ul>
+      <h3>Several at once</h3><ul><li>go forward 30 cm then pick it up</li><li>base left and gripper open</li></ul>
+      <h3>Any time, in both modes</h3><ul><li>stop</li><li>voice mode, remote mode, switch mode</li></ul>
+      <h3>Hindi</h3><ul><li lang="hi">आगे चलो, रुको, हाथ ऊपर, ग्रिपर खोलो, रिमोट मोड</li><li>peeche jao, haath neeche, gripper band karo</li></ul></div>
+  </div>
+  <p class="note">In remote mode it listens only for "stop" and the mode. Left and right are the rover's own. Pick up works on something about 5 cm in front of the bumper.</p>
+  <form method="dialog"><button class="main">Close</button></form>
+</dialog>
+
+<dialog id="settings">
+  <h2>Settings</h2>
+  <form method="dialog">
+    <label>Language you speak<select id="lang"><option value="en-IN">English (India)</option><option value="hi-IN">Hindi</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option></select></label>
+    <label class="switch"><input type="checkbox" id="sayOk"><i></i>Rover answers out loud</label>
+    <h3>Arm</h3>
+    <label>Arm speed<select id="armSpeed"><option value="30">Slow</option><option value="60">Normal</option><option value="110">Fast</option></select></label>
+    <label>Voice and Pick up close the gripper to, degrees (55 is tightest)<input type="number" id="grip" min="55" max="90" step="1"></label>
+    <h3>Driving distances</h3>
+    <p class="note" id="calNote">Put the rover on the floor, press each button, then type the distance you measured and adjust the turn until it is 90 degrees.</p>
+    <div class="two"><label>Distance in 2 seconds, cm<input type="number" id="cm2s" min="4" max="600"></label><button type="button" id="testDrive">Drive 2 seconds</button></div>
+    <div class="two"><label>Quarter turn, milliseconds<input type="number" id="turnMs" min="100" max="3000" step="10"></label><button type="button" id="testTurn">Turn left once</button></div>
+    <button class="main">Done</button>
+  </form>
+</dialog>
+
+<script src="/js/parser.js"></script>
+<script src="/js/arm.js"></script>
+<script src="/js/practice.js"></script>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>

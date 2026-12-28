@@ -1,0 +1,8 @@
+{
+  "name": "saarthi-rover",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Saarthi 4-wheel rover with a 4-servo arm: ESP32 Bluetooth firmware and control website",
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node tests/run_tests.js", "dev": "node tests/dev_server.js" }
+}
