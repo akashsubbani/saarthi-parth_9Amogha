@@ -66,7 +66,9 @@ The servos plug straight into the ESP32 pins; no PCA9685 board is used. They get
 
 Many Hindi words work too, such as "aage chalo", "haath upar" and "ruko". Choose Hindi in **Settings** to have it listen in Hindi. Listening needs the internet; the buttons and sliders do not.
 
-"Pick it up" reaches the floor about 5 cm in front of the bumper. How far voice closes the gripper is in **Settings**.
+"Pick it up" reaches the floor about 5 cm in front of the bumper. How far the gripper opens and closes is in **Settings**.
+
+To change what the voice commands do, tap **Adjust commands** in voice mode. You can set how far each step moves, how long "go forward" lasts, and swap the two directions of a servo. Or say "set gripper open to 70", "save this as gripper close", "set step to 15" or "swap base".
 
 ## Default position and danger zones
 

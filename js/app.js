@@ -8,17 +8,20 @@ const store = {
 };
 
 /* ---------- Settings (kept on this device) ---------- */
-const DEFAULTS = { lang: 'en-IN', sayOk: true, armSpeed: 60, grip: Arm.SHUT, cm2s: 60, turnMs: 600 };
+const DEFAULTS = { lang: 'en-IN', sayOk: true, armSpeed: 60, gripOpen: Arm.OPEN, gripShut: Arm.SHUT, armStep: 25, driveSec: 2, swap0: false, swap1: false, swap2: false, cm2s: 60, turnMs: 600 };
 const cfg = Object.assign({}, DEFAULTS, store.get('settings', {}));
+if (cfg.grip) { if (cfg.grip !== 60) cfg.gripShut = 180 - cfg.grip; delete cfg.grip; }  // from before the gripper's direction was corrected
 const between = (v, lo, hi, or) => (Number.isFinite(+v) && v !== '' ? Math.min(hi, Math.max(lo, +v)) : or);
 function showSettings() { Object.keys(DEFAULTS).forEach(k => { if ($(k).type === 'checkbox') $(k).checked = cfg[k]; else $(k).value = cfg[k]; }); }
 function readSettings() {
   Object.assign(cfg, {
     lang: $('lang').value, sayOk: $('sayOk').checked, armSpeed: +$('armSpeed').value,
-    grip: between($('grip').value, 55, 90, DEFAULTS.grip), cm2s: between($('cm2s').value, 4, 600, DEFAULTS.cm2s), turnMs: between($('turnMs').value, 100, 3000, DEFAULTS.turnMs),
+    gripOpen: between($('gripOpen').value, 55, 125, DEFAULTS.gripOpen), gripShut: between($('gripShut').value, 55, 125, DEFAULTS.gripShut),
+    armStep: Math.round(between($('armStep').value, 5, 60, DEFAULTS.armStep)), driveSec: between($('driveSec').value, 0.5, 10, DEFAULTS.driveSec),
+    swap0: $('swap0').checked, swap1: $('swap1').checked, swap2: $('swap2').checked, cm2s: between($('cm2s').value, 4, 600, DEFAULTS.cm2s), turnMs: between($('turnMs').value, 100, 3000, DEFAULTS.turnMs),
   });
   store.set('settings', cfg);
-  send('AV ' + cfg.armSpeed);
+  send('AV ' + cfg.armSpeed); labelGrip();
 }
 
 /* ---------- Each servo's default position and safe range ---------- */
@@ -215,17 +218,22 @@ async function run(steps) {
     } else if (s.type === 'save') savePosition();
     else if (s.type === 'play') good = await playMoves(mine);
     else if (s.type === 'arm') {
-      for (const pose of Arm.MOVES[s.move](state.target, cfg.grip)) { good = await moveArm(pose, mine); if (!good) break; }
+      for (const pose of Arm.MOVES[s.move](state.target, cfg.gripShut, cfg.gripOpen)) { good = await moveArm(pose, mine); if (!good) break; }
     } else if (s.type === 'default' || s.type === 'goto') {
       send('S');
       for (const pose of Arm.route(state.at, s.to || setup.def)) { good = await moveArm(pose, mine); if (!good) break; }
+    } else if (s.type === 'adjust') {
+      if (s.swap === 3) [cfg.gripOpen, cfg.gripShut] = [cfg.gripShut, cfg.gripOpen];
+      else if (s.swap !== undefined) cfg['swap' + s.swap] = !cfg['swap' + s.swap];
+      else cfg[s.key] = s.key === 'armStep' ? between(s.to, 5, 60, 25) : Math.round(between(s.to === undefined ? state.at[3] : s.to, 55, 125, DEFAULTS[s.key]));
+      store.set('settings', cfg); labelGrip();
     } else if (s.type === 'setdefault') {
       const problem = saveSetup(setup.low, setup.high, state.at.map(Math.round), setup.swap);
       if (problem) warn(problem);
     } else if (s.type === 'pose') good = await moveArm(s.to, mine);
     else if (s.type === 'joint') {
       const to = [-1, -1, -1, -1], from = state.target[s.joint];
-      to[s.joint] = Arm.clamp(s.to === undefined ? from + s.by : s.joint === 3 && s.to === Arm.SHUT ? cfg.grip : s.to, s.joint);
+      to[s.joint] = Arm.clamp(s.to === undefined ? from + s.by : s.to, s.joint);
       if (s.to === undefined && to[s.joint] === from) warn('The ' + Arm.JOINTS[s.joint] + ' can\'t go any further that way.');
       good = await moveArm(to, mine);
     } else if (s.type === 'raise') good = await moveArm(raise(s), mine);
@@ -302,7 +310,7 @@ $('speed').onchange = () => setSpeed(+$('speed').value);
 
 /* ---------- Arm sliders ---------- */
 // Dragging right always means the word on the right.
-const ENDS = [['Right', 'Left', -25, 25], ['Down', 'Back', -25, 25], ['Down', 'Up', -25, 25], ['Close', 'Open', 'shut', 'open']];
+const ENDS = [['Right', 'Left', -25, 25], ['Down', 'Back', -25, 25], ['Down', 'Up', -25, 25], ['Open', 'Close']];
 const FLIP = [true, false, false, false];
 const sliders = Arm.JOINTS.map((name, c) => {
   const box = document.createElement('div'), title = name[0].toUpperCase() + name.slice(1);
@@ -336,9 +344,15 @@ const sliders = Arm.JOINTS.map((name, c) => {
   };
   const drop = () => { if (dragging === c) dragging = -1; };
   input.onchange = drop; input.onpointercancel = drop; input.onblur = drop;
-  [[low, ends[2]], [high, ends[3]]].forEach(([b, v]) => { b.onclick = () => run([typeof v === 'number' ? { type: 'joint', joint: c, by: v } : { type: 'joint', joint: c, to: v === 'open' ? Arm.OPEN : Arm.SHUT }]); });
+  if (c < 3) [[low, ends[2]], [high, ends[3]]].forEach(([b, v]) => { b.onclick = () => run([{ type: 'joint', joint: c, by: v }]); });  // labelGrip does the gripper's
   return { show() { const v = Math.round(state.target[c]); input.value = real(v); input.setAttribute('aria-valuetext', v + ' degrees'); out.textContent = v + '°'; fill(input); showZone(); } };
 });
+// The gripper may open towards either end of its slider.
+function labelGrip() {
+  const names = cfg.gripOpen < cfg.gripShut ? ['Open', 'Close'] : ['Close', 'Open'];
+  document.querySelectorAll('.joint')[3].querySelectorAll('.ends button').forEach((b, i) => { b.textContent = names[i]; b.setAttribute('aria-label', 'Gripper ' + names[i].toLowerCase()); b.onclick = () => run([{ type: 'joint', joint: 3, to: names[i] === 'Open' ? cfg.gripOpen : cfg.gripShut }]); });
+}
+labelGrip();
 const SAY = ['base left, base right', 'shoulder up, shoulder down', 'elbow up, elbow 60', 'gripper open, gripper close'];
 const angles = Arm.JOINTS.map((name, c) => {
   const dt = document.createElement('dt'), dd = document.createElement('dd'), out = document.createElement('output');
@@ -515,7 +529,7 @@ function listen() {
   };
   try { r.start(); rec = r; } catch { again(); }
 }
-const parse = t => Parser.parse(t, { turnMs: cfg.turnMs, cmPerSec: cfg.cm2s / 2, speed: state.speed, own });
+const parse = t => Parser.parse(t, { turnMs: cfg.turnMs, cmPerSec: cfg.cm2s / 2, speed: state.speed, own, driveMs: cfg.driveSec * 1000, armStep: cfg.armStep, gripOpen: cfg.gripOpen, gripShut: cfg.gripShut, swap: [cfg.swap0, cfg.swap1, cfg.swap2] });
 // The microphone offers several guesses; the first one that makes sense is used.
 function obey(guesses) {
   const text = (guesses.find(parse) || guesses[0]).trim(), cmd = parse(text), first = cmd && cmd.steps[0].type;
@@ -556,6 +570,8 @@ $('stopBtn').onclick = e => { if (e.detail === 0) stopAll(); };  // keyboard
 $('helpBtn').onclick = () => $('help').showModal();
 $('settingsBtn').onclick = () => { showSettings(); $('settings').showModal(); };
 $('settings').onclose = readSettings;
+$('adjustBtn').onclick = () => { showSettings(); $('settings').showModal(); $('voiceSet').scrollIntoView(); };
+[['tryOpen', 'gripOpen'], ['tryShut', 'gripShut']].forEach(([b, k]) => { $(b).onclick = () => run([{ type: 'joint', joint: 3, to: between($(k).value, 55, 125, DEFAULTS[k]) }]); });
 // Measured at 70 % speed; other speeds are worked out from that.
 const calibrate = wire => { if (!rx) { $('calNote').textContent = 'Connect the rover first.'; return; } cancel(); setSpeed(70); send(wire); };
 $('testDrive').onclick = () => calibrate('F 2000');

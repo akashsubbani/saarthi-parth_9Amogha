@@ -5,7 +5,7 @@
   'use strict';
   const JOINTS = ['base', 'shoulder', 'elbow', 'gripper'];
   const MIN = [0, 0, 0, 55], MAX = [180, 180, 180, 125];
-  const OPEN = 115, SHUT = 60, HOME = [90, 90, 90, 90], CARRY = [90, 110, 10, -1];
+  const OPEN = 65, SHUT = 120, HOME = [90, 90, 90, 90], CARRY = [90, 110, 10, -1];
   // The safe range the person has set for each servo; outside it is that servo's danger zone.
   const limits = { low: MIN.slice(), high: MAX.slice() };
   const clamp = (v, c) => Math.min(limits.high[c], Math.max(limits.low[c], Math.round(v)));
@@ -21,8 +21,8 @@
     home: at => [...lift(at), HOME],
     carry: at => [...lift(at), CARRY],
     // Picks up something about 5 cm in front of the bumper.
-    pick: (at, shut) => [...lift(at), [90, 40, 40, OPEN], [90, 0, 18, -1], [-1, -1, -1, shut || SHUT], [90, 40, 40, -1], CARRY],
-    put: at => [...lift(at), [90, 40, 40, -1], [90, 0, 18, -1], [-1, -1, -1, OPEN], [90, 40, 40, -1], HOME],
+    pick: (at, shut, open) => [...lift(at), [90, 40, 40, open || OPEN], [90, 0, 18, -1], [-1, -1, -1, shut || SHUT], [90, 40, 40, -1], CARRY],
+    put: (at, shut, open) => [...lift(at), [90, 40, 40, -1], [90, 0, 18, -1], [-1, -1, -1, open || OPEN], [90, 40, 40, -1], HOME],
     wave: at => [...lift(at), [90, 90, 90, -1], [90, 90, 55, -1], [90, 90, 125, -1], [90, 90, 55, -1], [90, 90, 125, -1], [90, 90, 90, -1]],
   };
 
@@ -36,7 +36,7 @@
   const BODY_GAP = 8;  // mm to stay clear of the rover itself (not the floor)
   function depth(j) {
     const rad = Math.PI / 180, yaw = (j[0] - 90) * rad, s = j[1] * rad, f = (j[1] + j[2] - 90) * rad;
-    const cy = Math.cos(yaw), sy = Math.sin(yaw), cf = Math.cos(f), sf = Math.sin(f), open = j[3] - 90;
+    const cy = Math.cos(yaw), sy = Math.sin(yaw), cf = Math.cos(f), sf = Math.sin(f), open = 90 - j[3];  // the gripper opens towards the lower angles
     const tip = open > 0 ? 119 - open * 0.45 : 119, half = open > 0 ? 30 + open * 0.55 : 30 + open * 0.25;
     const zl = 12.3 - half, zr = 12.3 + half;
     const points = [

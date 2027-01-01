@@ -193,7 +193,7 @@ float armDepth(const float j[4]) {
   const float rad = 0.01745329f;
   const float yaw = (j[0] - 90) * rad, s = j[1] * rad, f = (j[1] + j[2] - 90) * rad;
   const float cy = cosf(yaw), sy = sinf(yaw), cf = cosf(f), sf = sinf(f);
-  const float open = j[3] - 90;
+  const float open = 90 - j[3];           // the gripper opens towards the lower angles
   const float tip = open > 0 ? 119 - open * 0.45f : 119;           // jaws get shorter as they open
   const float half = open > 0 ? 30 + open * 0.55f : 30 + open * 0.25f;
   const float zl = 12.3f - half, zr = 12.3f + half;

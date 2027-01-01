@@ -98,7 +98,7 @@ export async function createRover(host) {
   let drive = null, speed = 0.7, heading = 0, px = 0, pz = 0, awake = 0, last = 0, running = false, floating = false, skip = false;
   function pose() {
     turn('yaw', shown[0] - 90); turn('shoulder', shown[1] - 90); turn('elbow', shown[2] - 90);
-    turn('jawA', shown[3] - 90); turn('jawB', shown[3] - 90);
+    turn('jawA', 90 - shown[3]); turn('jawB', 90 - shown[3]);  // opens towards the lower angles
   }
   function frame(t) {
     // Floating alone is drawn at half the rate, to spare the battery.

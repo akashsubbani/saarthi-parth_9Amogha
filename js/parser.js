@@ -91,8 +91,22 @@
     return p && { steps: [{ type: 'pose', to: p.slice(1).map(Number) }], say: 'Moving the arm' };
   }
 
+  /* ---------- Changing what the voice commands do, by voice ---------- */
+  function parseAdjust(t) {
+    const one = (step, say) => ({ steps: [Object.assign({ type: 'adjust' }, step)], say });
+    let m = t.match(/^(?:set|change|adjust|make) (?:the )?gripper (open|close) (?:to |at )?(\d{1,3})(?: degrees?)?$/);
+    if (m) return one({ key: m[1] === 'open' ? 'gripOpen' : 'gripShut', to: +m[2] }, 'Gripper ' + m[1] + ' is now ' + m[2] + ' degrees');
+    m = t.match(/^(?:set|save|remember|make) (?:this|it|here) as (?:the )?gripper (open|close)$/);
+    if (m) return one({ key: m[1] === 'open' ? 'gripOpen' : 'gripShut' }, 'Gripper ' + m[1] + ' saved');
+    m = t.match(/^(?:set|change|adjust|make) (?:the )?(?:arm )?step (?:to )?(\d{1,2})(?: degrees?)?$/);
+    if (m) return one({ key: 'armStep', to: +m[1] }, 'Each step is now ' + m[1] + ' degrees');
+    m = t.match(/^(?:swap|reverse|flip) (?:the )?(base|shoulder|elbow|gripper)(?: (?:direction|commands?))?$/);
+    if (m) return one({ swap: ['base', 'shoulder', 'elbow', 'gripper'].indexOf(m[1]) }, m[1][0].toUpperCase() + m[1].slice(1) + ' swapped');
+    return null;
+  }
+
   /* ---------- Arm ---------- */
-  function parseArm(t) {
+  function parseArm(t, o) {
     if (!known(t, ARM_WORDS)) return null;
     const move = (name, say) => ({ steps: [{ type: 'arm', move: name }], say });
     const part = has(t, 'gripper') ? 3 : has(t, 'elbow') ? 2 : has(t, 'shoulder') ? 1 : has(t, 'base') ? 0 : -1;
@@ -115,11 +129,11 @@
     if (part === 3 && !m && has(t, 'half') && !open && !close) return { steps: [{ type: 'joint', joint: 3, to: 90 }], say: 'Gripper half open' };
     if ((open || close) && (part === 3 || part < 0) && (part === 3 || !(left || right || up || down))) {
       if (has(t, 'half')) return { steps: [{ type: 'joint', joint: 3, to: 90 }], say: 'Gripper half open' };
-      return { steps: [{ type: 'joint', joint: 3, to: open ? 115 : 60 }], say: open ? 'Gripper open' : 'Gripper closed' };
+      return { steps: [{ type: 'joint', joint: 3, to: open ? o.gripOpen : o.gripShut }], say: open ? 'Gripper open' : 'Gripper closed' };
     }
     if (!arm || (left && right) || (up && down)) return null;
 
-    const by = has(t, 'little|bit|thoda') ? 10 : n !== null ? n : 25;
+    const by = has(t, 'little|bit|thoda') ? Math.round(o.armStep * 0.4) : n !== null ? n : o.armStep;
     const turn = (joint, sign, say) => ({ steps: [{ type: 'joint', joint, by: sign * by }], say });
     const absolute = n !== null && (has(t, 'to|at|set') || !(left || right || up || down || has(t, BACK + '|' + AHEAD + '|bend')));
     if (absolute) return part >= 0 ? { steps: [{ type: 'joint', joint: part, to: n }], say: ['Base', 'Shoulder', 'Elbow', 'Gripper'][part] + ' to ' + n + ' degrees' } : null;
@@ -190,7 +204,7 @@
   // opts: { driveMs, turnMs, cmPerSec, speed, own } -> null or { steps, say }
   // own is the person's own commands: [{ say: 'dance', do: 'base left then base right' }]
   function parse(raw, opts) {
-    const o = Object.assign({ driveMs: 2000, turnMs: 600, cmPerSec: 30, speed: 70 }, opts || {});
+    const o = Object.assign({ driveMs: 2000, turnMs: 600, cmPerSec: 30, speed: 70, armStep: 25, gripOpen: 65, gripShut: 120, swap: [] }, opts || {});
     let t = phrase(raw);
     if (!t) return null;
     const until = /\b(until|till) (i|you) (say|hear) (stop|ruko)\b/, forever = until.test(t);
@@ -211,10 +225,13 @@
       const p = raw.replace(/\s+/g, ' ').trim();
       if (!p) continue;
       // "move the arm left and up": the second half still means the arm.
-      const one = parsePose(p) || parseArm(p) || (armBefore && /^(up|down|left|right)\b/.test(p) && parseArm('arm ' + p)) || parseDrive(p, o);
+      const one = parsePose(p) || parseAdjust(p) || parseArm(p, o) || (armBefore && /^(up|down|left|right)\b/.test(p) && parseArm('arm ' + p, o)) || parseDrive(p, o);
       if (!one) return null;
       armBefore = /\barm\b/.test(p);
-      const s = one.steps[0];
+      let s = one.steps[0];
+      // A joint whose two directions the person has swapped
+      if (s.type === 'joint' && s.by && o.swap[s.joint]) s = Object.assign({}, s, { by: -s.by });
+      else if (s.type === 'raise' && o.swap[1]) s = { type: 'joint', joint: 1, by: -s.by };
       if (s.type === 'drive' && s.ms > 10000) {   // the rover takes at most 10 seconds at a time
         let left = Math.min(30000, s.ms);
         for (; left > 10000; left -= 10000) steps.push(Object.assign({}, s, { ms: 10000 }));

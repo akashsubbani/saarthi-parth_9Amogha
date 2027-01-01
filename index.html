@@ -71,7 +71,7 @@
       <dt>Drive</dt><dd>go forward, go back 50 cm, turn left, faster</dd>
       <dt>Any time</dt><dd>stop, default, remote mode</dd>
     </dl>
-    <div class="mine"><p><b>My commands</b></p><div class="ownList"></div><button class="ownOpen">Add or change</button></div>
+    <div class="mine"><p><b>My commands</b></p><div class="ownList"></div><button class="ownOpen">Add or change</button><button id="adjustBtn">Adjust commands</button></div>
     <button id="helpBtn">Everything you can say</button>
   </section>
 </main>
@@ -83,7 +83,8 @@
       <li>base left, base right, base 120</li><li>shoulder up, shoulder down, shoulder 60</li><li>elbow up, elbow down, elbow 45</li><li>gripper open, gripper close, gripper 100</li><li>elbow up a little, base left 40 degrees</li></ul>
       <p class="note">Be careful with the shoulder and elbow. If the shoulder is bent, bending the elbow too can hit the chassis. Keep the elbow near 90, or say "default" first.</p>
       <h3>Whole arm</h3><ul><li>arm up, arm down, arm left, arm right</li><li>pick it up, put it down</li><li>default (stops the wheels, every servo to its default)</li><li>save as default</li><li>carry, wave</li><li>position 90 60 80 90 (base, shoulder, elbow, gripper)</li><li>save position, play my moves</li></ul></div>
-    <div><h3>Driving</h3><ul><li>go forward, go back</li><li>turn left, turn right 45 degrees, turn around</li><li>go forward 50 cm, go back for 3 seconds</li><li>keep going forward</li><li>faster, slower, speed 50</li><li>stop</li></ul>
+    <div><h3>Adjusting by voice</h3><ul><li>set gripper open to 70, set gripper close to 115</li><li>save this as gripper open</li><li>set step to 15</li><li>swap base, swap gripper</li></ul>
+      <h3>Driving</h3><ul><li>go forward, go back</li><li>turn left, turn right 45 degrees, turn around</li><li>go forward 50 cm, go back for 3 seconds</li><li>keep going forward</li><li>faster, slower, speed 50</li><li>stop</li></ul>
       <h3>Several at once</h3><ul><li>go forward 30 cm then pick it up</li><li>base left and gripper open</li></ul>
       <h3>Any time, in both modes</h3><ul><li>stop</li><li>voice mode, remote mode, switch mode</li></ul>
       <h3>Hindi</h3><ul><li lang="hi">आगे चलो, रुको, हाथ ऊपर, ग्रिपर खोलो, रिमोट मोड</li><li>peeche jao, haath neeche, gripper band karo</li></ul></div>
@@ -114,7 +115,16 @@
     <label class="switch"><input type="checkbox" id="sayOk"><i></i>Rover answers out loud</label>
     <h3>Arm</h3>
     <label>Arm speed<select id="armSpeed"><option value="30">Slow</option><option value="60">Normal</option><option value="110">Fast</option></select></label>
-    <label>Voice and Pick up close the gripper to, degrees (55 is tightest)<input type="number" id="grip" min="55" max="90" step="1"></label>
+    <h3>Gripper</h3>
+    <p class="note">Used by the buttons, by voice and by Pick up. Angles are 55 to 125.</p>
+    <div class="two"><label>Open, degrees<input type="number" id="gripOpen" min="55" max="125" step="1"></label><button type="button" id="tryOpen">Try open</button></div>
+    <div class="two"><label>Closed, degrees<input type="number" id="gripShut" min="55" max="125" step="1"></label><button type="button" id="tryShut">Try closed</button></div>
+    <h3 id="voiceSet">Voice commands</h3>
+    <label>"Base left", "elbow up" and so on move by, degrees<input type="number" id="armStep" min="5" max="60" step="1"></label>
+    <label>"Go forward" and "go back" last, seconds<input type="number" id="driveSec" min="0.5" max="10" step="0.5"></label>
+    <label class="switch"><input type="checkbox" id="swap0"><i></i>Swap "base left" and "base right"</label>
+    <label class="switch"><input type="checkbox" id="swap1"><i></i>Swap "shoulder up" and "shoulder down"</label>
+    <label class="switch"><input type="checkbox" id="swap2"><i></i>Swap "elbow up" and "elbow down"</label>
     <h3>Driving distances</h3>
     <p class="note" id="calNote">Put the rover on the floor, press each button, then type the distance you measured and adjust the turn until it is 90 degrees.</p>
     <div class="two"><label>Distance in 2 seconds, cm<input type="number" id="cm2s" min="4" max="600"></label><button type="button" id="testDrive">Drive 2 seconds</button></div>

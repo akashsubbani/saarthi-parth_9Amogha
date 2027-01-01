@@ -21,15 +21,15 @@ const cases = [
   ['arm up', 'raise 25'], ['raise the arm', 'raise 25'], ['lift your arm a little', 'raise 10'], ['move the arm down', 'shoulder-25'], ['lower the arm 40 degrees', 'shoulder-40'], ['harm up', 'raise 25'],
   ['arm left', 'base+25'], ['turn the arm right 60 degrees', 'base-60'], ['rotate the base left', 'base+25'], ['set base to 120', 'base=120'], ['move the arm left and up', 'base+25; raise 25'],
   ['shoulder 45', 'shoulder=45'], ['elbow to 30 degrees', 'elbow=30'], ['elbow up', 'elbow+25'], ['bend the elbow', 'elbow-25'], ['straighten the elbow', 'elbow=90'], ['arm forward', 'shoulder-25'], ['arm back', 'shoulder+25'],
-  ['open the gripper', 'gripper=115'], ['open', 'gripper=115'], ['close the claw', 'gripper=60'], ['close clipper', 'gripper=60'], ['grab it', 'gripper=60'], ['drop it', 'gripper=115'], ['let go', 'gripper=115'], ['half open the gripper', 'gripper=90'], ['gripper 80', 'gripper=80'],
+  ['open the gripper', 'gripper=65'], ['open', 'gripper=65'], ['close the claw', 'gripper=120'], ['close clipper', 'gripper=120'], ['grab it', 'gripper=120'], ['drop it', 'gripper=65'], ['let go', 'gripper=65'], ['half open the gripper', 'gripper=90'], ['gripper 80', 'gripper=80'],
   ['pick it up', 'pick'], ['pick up the ball', 'pick'], ['put it down', 'put'], ['place the box', 'put'], ['arm home', 'home'], ['reset', 'home'], ['straighten the arm', null], ['arm straight', 'home'], ['fold the arm', 'carry'], ['carry it', 'carry'], ['wave', 'wave'], ['wave your arm', 'wave'], ['say hello', 'wave'], ['namaste', 'wave'],
-  ['हाथ ऊपर', 'raise 25'], ['हाथ नीचे करो', 'shoulder-25'], ['ग्रिपर खोलो', 'gripper=115'], ['ग्रिपर बंद करो', 'gripper=60'], ['इसे उठाओ', 'pick'], ['haath upar', 'raise 25'], ['gripper kholo', 'gripper=115'], ['pakdo', 'gripper=60'], ['chhodo', 'gripper=115'], ['utha lo', 'pick'], ['rakh do', 'put'], ['haath baaye karo', 'base+25'],
+  ['हाथ ऊपर', 'raise 25'], ['हाथ नीचे करो', 'shoulder-25'], ['ग्रिपर खोलो', 'gripper=65'], ['ग्रिपर बंद करो', 'gripper=120'], ['इसे उठाओ', 'pick'], ['haath upar', 'raise 25'], ['gripper kholo', 'gripper=65'], ['pakdo', 'gripper=120'], ['chhodo', 'gripper=65'], ['utha lo', 'pick'], ['rakh do', 'put'], ['haath baaye karo', 'base+25'],
   ['save this position', 'save'], ['play my moves', 'play'], ['replay', 'play'],
   // Every servo by its name
   ['base left', 'base+25'], ['base right 40 degrees', 'base-40'], ['base 120', 'base=120'], ['base straight', 'base=90'], ['bass left', 'base+25'],
   ['shoulder up', 'shoulder up 25'], ['shoulder down', 'shoulder-25'], ['shoulder 60 degrees', 'shoulder=60'], ['solder up a little', 'shoulder up 10'], ['shoulder forward', 'shoulder-25'],
   ['elbow down', 'elbow-25'], ['elbow 60', 'elbow=60'], ['elbow sixty degrees', 'elbow=60'], ['el bow up', 'elbow+25'], ['set the elbow to 45', 'elbow=45'],
-  ['gripper open', 'gripper=115'], ['gripper close', 'gripper=60'], ['grip her open', 'gripper=115'], ['gripper half', 'gripper=90'], ['gripper 100 degrees', 'gripper=100'], ['base left then elbow down then gripper close', 'base+25; elbow-25; gripper=60'],
+  ['gripper open', 'gripper=65'], ['gripper close', 'gripper=120'], ['grip her open', 'gripper=65'], ['gripper half', 'gripper=90'], ['gripper 100 degrees', 'gripper=100'], ['base left then elbow down then gripper close', 'base+25; elbow-25; gripper=120'],
   ['कोहनी ऊपर', 'elbow+25'], ['कंधा नीचे', 'shoulder-25'], ['बेस बाएं', 'base+25'], ['base up', null], ['gripper left', null], ['elbow left', null],
   // Default position, and the whole arm at once
   ['default', 'default'], ['Saarthi go to default position', 'default'], ['move everything to the default position', 'default'], ['डिफ़ॉल्ट', 'default'], ['go back then default', 'B 2000; default'], ['that is the default setting', null],
@@ -39,7 +39,7 @@ const cases = [
   ['voice mode', 'mode voice'], ['switch to voice control', 'mode voice'], ['Saarthi, voice mode please', 'mode voice'], ['remote mode', 'mode remote'], ['remote control', 'mode remote'], ['go to manual mode', 'mode remote'], ['voice mood', 'mode voice'],
   ['switch mode', 'mode other'], ['change the mode', 'mode other'], ['वॉइस मोड', 'mode voice'], ['रिमोट मोड चालू करो', 'mode remote'], ['mode badlo', 'mode other'], ['remote', 'mode remote'], ['where is the remote', null], ['your voice is nice', null], ['mode', null], ['switch on', null],
   // Both
-  ['go forward 60 cm then pick it up', 'F 2000; pick'], ['pick it up and go back and put it down', 'pick; B 2000; put'], ['open the gripper then turn left', 'gripper=115; L 600'], ['keep going forward then pick it up', null],
+  ['go forward 60 cm then pick it up', 'F 2000; pick'], ['pick it up and go back and put it down', 'pick; B 2000; put'], ['open the gripper then turn left', 'gripper=65; L 600'], ['keep going forward then pick it up', null],
   // Ordinary talk
   ['I have to go to school', null], ['what is an arm', null], ['open the door', null], ['close the window please', null], ['go to the ball', null], ['pick a colour', null], ['who made you', null], ['go up', null], ['put your phone down', null], ['lift is broken', null], ['Saarthi', null], ['', null],
 ];
@@ -56,6 +56,16 @@ ok('stop still stops', types('stop dance'), ['stop']);
 ok('unknown without it', P.parse('dance'), null);
 ok('good command is accepted', P.ownProblem('dance', own[0].do), '');
 ok('bad commands are refused', [['', 'base left'], ['stop now', 'base left'], ['default', 'base left'], ['voice mode', 'base left'], ['dance', 'fly away'], ['dance', 'stop'], ['dance', '']].map(([a, b]) => P.ownProblem(a, b) !== ''), Array(7).fill(true));
+
+/* ---- Adjusted commands ---- */
+const adj = (t, o) => { const r = P.parse(t, o); return r && r.steps.map(s => [s.joint, s.by, s.to]); };
+const mineOpts = { armStep: 10, gripOpen: 70, gripShut: 115, swap: [true, true, false], driveMs: 1000 };
+ok('adjusted gripper', [adj('gripper open', mineOpts), adj('close the gripper', mineOpts)], [[[3, undefined, 70]], [[3, undefined, 115]]]);
+ok('adjusted step and swapped words', ['base left', 'shoulder up', 'shoulder down', 'elbow up', 'base 120'].map(t => adj(t, mineOpts)[0]), [[0, -10, undefined], [1, -10, undefined], [1, 10, undefined], [2, 10, undefined], [0, undefined, 120]]);
+ok('adjusted driving time', P.parse('go forward', mineOpts).steps[0].ms, 1000);
+ok('adjusting by voice', ['set gripper open to 70', 'save this as gripper close', 'swap the base', 'set step to 15'].map(t => { const s = P.parse(t).steps[0]; return [s.type, s.key, s.to, s.swap]; }),
+  [['adjust', 'gripOpen', 70, undefined], ['adjust', 'gripShut', undefined, undefined], ['adjust', undefined, undefined, 0], ['adjust', 'armStep', 15, undefined]]);
+ok('open and close are the right way round', [Arm.OPEN, Arm.SHUT, Arm.OPEN === P.parse('gripper open').steps[0].to, Arm.SHUT === P.parse('gripper close').steps[0].to], [65, 120, true, true]);
 
 /* ---- The practice rover ---- */
 const start = () => { const heard = [], r = new Rover(m => heard.push(m)); return { r, heard, go: ms => { for (let t = 0; t < ms; t += 40) r.tick(40); } }; };
