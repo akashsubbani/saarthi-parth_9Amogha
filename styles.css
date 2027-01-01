@@ -186,3 +186,8 @@ dialog h2 { font-size: 28px; }
   .cols { grid-template-columns: 1fr; } #drive { padding: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* Saarthi AI tab: a link beside Remote and Voice */
+#modes a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 6px 14px; border-radius: 9px; color: var(--bar); font-weight: 600; text-decoration: none; white-space: nowrap; }
+@media (max-width: 620px) { #modes { flex: 1 1 100%; } #modes a { flex: 1; padding: 6px 8px; } #modes button { padding: 6px 8px; } #connectBtn { flex: 1; width: auto; } }
+@media (max-width: 380px) { #modes svg { display: none; } }
