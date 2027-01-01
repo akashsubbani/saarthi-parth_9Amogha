@@ -23,7 +23,8 @@ function readSettings() {
 
 /* ---------- Each servo's default position and safe range ---------- */
 const four = (v, or) => (Array.isArray(v) && v.length === 4 && v.every(Number.isFinite) ? v.slice() : or.slice());
-const setup = (s => ({ low: four(s.low, Arm.MIN), high: four(s.high, Arm.MAX), def: four(s.def, Arm.HOME), unsent: !!s.unsent }))(store.get('arm', null) || {});
+const setup = (s => ({ low: four(s.low, Arm.MIN), high: four(s.high, Arm.MAX), def: four(s.def, Arm.HOME), unsent: !!s.unsent,
+  swap: Array.isArray(s.swap) ? s.swap : [] }))(store.get('arm', null) || {});
 Arm.setLimits(setup.low, setup.high);
 let asked = false;  // waiting for the rover to answer about these
 
@@ -219,7 +220,7 @@ async function run(steps) {
       send('S');
       for (const pose of Arm.route(state.at, s.to || setup.def)) { good = await moveArm(pose, mine); if (!good) break; }
     } else if (s.type === 'setdefault') {
-      const problem = saveSetup(setup.low, setup.high, state.at.map(Math.round));
+      const problem = saveSetup(setup.low, setup.high, state.at.map(Math.round), setup.swap);
       if (problem) warn(problem);
     } else if (s.type === 'pose') good = await moveArm(s.to, mine);
     else if (s.type === 'joint') {
@@ -360,17 +361,18 @@ $('defaultBtn').onclick = () => run([{ type: 'default' }]).then(showJoints);
 /* ---------- Arm setup ---------- */
 function keepSetup() { Arm.setLimits(setup.low, setup.high); store.set('arm', setup); showJoints(); }
 function sendSetup() { asked = true; send('N ' + setup.low.join(' ')); send('M ' + setup.high.join(' ')); send('D ' + setup.def.join(' ')); }
+// The two ends of a safe range can be given in either order; "swap" remembers which way, to show them the same.
 // Returns what is wrong, or '' once it is saved.
-function saveSetup(low, high, def) {
+function saveSetup(from, to, def, swap = from.map((v, c) => v > to[c])) {
+  const low = from.map((v, c) => Math.min(v, to[c])), high = from.map((v, c) => Math.max(v, to[c]));
   for (let c = 0; c < 4; c++) {
     const name = Arm.JOINTS[c][0].toUpperCase() + Arm.JOINTS[c].slice(1), all = [low[c], high[c], def[c]];
     if (!all.every(Number.isInteger)) return name + ': fill in all three boxes with whole numbers.';
     if (all.some(v => v < Arm.MIN[c] || v > Arm.MAX[c])) return name + ': use angles from ' + Arm.MIN[c] + ' to ' + Arm.MAX[c] + '.';
-    if (low[c] >= high[c]) return name + ': "Safe from" must be smaller than "Safe to".';
     if (def[c] < low[c] || def[c] > high[c]) return name + ': the default must be inside its safe range.';
   }
   if (Arm.depth(def) > 0) return 'In that default position the arm would hit the rover or the floor. Change the shoulder or elbow.';
-  Object.assign(setup, { low: low.slice(), high: high.slice(), def: def.slice(), unsent: true });
+  Object.assign(setup, { low, high, def: def.slice(), swap, unsent: true });
   keepSetup(); sendSetup();
   return '';
 }
@@ -389,7 +391,7 @@ document.querySelectorAll('.joint').forEach((joint, c) => {
   joint.append(row);
 });
 function showUse() { document.querySelectorAll('.joint').forEach((j, c) => j.querySelectorAll('.use').forEach(b => { b.textContent = 'Use ' + Math.round(state.target[c]) + '°'; })); }
-function fillSetup(s, quiet) { Object.keys(boxes).forEach(k => { if (s[k]) boxes[k].forEach((i, c) => { i.value = s[k][c]; }); }); if (!quiet) $('defNote').textContent = 'Not saved yet.'; }
+function fillSetup(s, quiet) { Object.keys(boxes).forEach(k => { if (s[k]) boxes[k].forEach((i, c) => { i.value = s[s.swap && s.swap[c] ? { low: 'high', high: 'low', def: 'def' }[k] : k][c]; }); }); if (!quiet) $('defNote').textContent = 'Not saved yet.'; }
 const typed = k => boxes[k].map(i => (i.value === '' ? NaN : +i.value));
 function setting(on) { $('arm').classList.toggle('setting', on); $('defEnd').hidden = !on; fillSetup(setup, true); $('defNote').textContent = ''; $('arm').scrollTop = 0; }
 $('defaultSet').onclick = () => setting(true);

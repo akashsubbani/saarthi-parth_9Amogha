@@ -70,7 +70,7 @@ Many Hindi words work too, such as "aage chalo", "haath upar" and "ruko". Choose
 
 ## Default position and danger zones
 
-Connect the rover and tap **Arm setup** in remote mode. Move a servo with its slider, then tap the button under **Safe from**, **Default** or **Safe to** to use that angle, or type one. **Try default** moves the arm there without saving. **Save to rover** keeps everything. Outside the safe range is the servo's danger zone, and the rover won't go there from a slider, a button or a voice command. To widen a range, type the new angle and save, then try it. Pick up and Put down need shoulder 0 and elbow 18, so a smaller range stops them above the floor. The rover keeps these when it is switched off. The strip under each slider is red where that servo would leave its safe range or make the arm hit the rover or the floor, and it changes as the other servos move.
+Connect the rover and tap **Arm setup** in remote mode. Move a servo with its slider, then tap the button under **Safe from**, **Default** or **Safe to** to use that angle, or type one. **Try default** moves the arm there without saving. **Save to rover** keeps everything. Outside the safe range is the servo's danger zone, and the rover won't go there from a slider, a button or a voice command. The two ends can be in either order. To widen a range, type the new angle and save, then try it. Pick up and Put down need shoulder 0 and elbow 18, so a smaller range stops them above the floor. The rover keeps these when it is switched off. The strip under each slider is red where that servo would leave its safe range or make the arm hit the rover or the floor, and it changes as the other servos move.
 
 ## Your own commands
 
