@@ -147,12 +147,18 @@ svg.note:nth-of-type(even) { stroke: #6fe0d2; }
 #armCare.near { background: var(--stop); color: #fff; font-weight: 600; }
 .moves { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
 .moves button { grid-column: span 2; padding: 6px; } .moves .main { grid-column: span 3; }
+.moves #defaultBtn { grid-column: span 4; } .moves [data-move=carry], .moves [data-move=wave] { grid-column: span 3; }
+/* Under each slider: red where the arm would hit something or leave its safe range. */
+.zone { grid-column: 1 / -1; height: 6px; margin: -4px 15px 8px; border-radius: 3px; }
 .main { background: var(--go); color: var(--go-text); }
 .mine { display: flex; flex-wrap: wrap; gap: 8px; border-top: 2px solid var(--chip); padding-top: 10px; }
 .mine p { width: 100%; } .mine p span { color: var(--soft); }
 .mine button { flex: 1 1 auto; padding: 6px 10px; }
 .ownList { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; } .ownList:empty { display: none; }
 #voice .mine { border-color: var(--line); } #voice .mine + button { margin-top: 0; }
+.set { grid-column: 1 / -1; display: none; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 2px 0 14px; } .setting .set { display: grid; } .setting #ready, .setting .mine { display: none; }
+.set label { font-size: 15px; } .set input { min-height: 42px; padding: 4px 8px; } .set button { width: 100%; min-height: 42px; margin-top: 4px; padding: 2px 6px; }
+#defEnd { display: grid; gap: 10px; } #defNote { font-weight: 600; } #defNote:empty { display: none; }
 #own { width: min(520px, calc(100vw - 24px)); } #own form { display: grid; gap: 12px; margin-top: 12px; }
 #ownRows { margin: 12px 0 0; padding: 0; list-style: none; }
 #ownRows li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 8px 0; border-top: 2px solid var(--line); overflow-wrap: anywhere; }

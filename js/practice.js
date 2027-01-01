@@ -22,7 +22,8 @@
       else if (word === 'X') { this.drive('STOP', 0); this.hold(); }
       else if (word === 'V') this.speed = Math.min(100, Math.max(0, n[0]));
       else if (word === 'AV') this.armSpeed = Math.min(180, Math.max(10, n[0]));
-      else if (word === 'A' && n.length === 4) { this.to = n.map((v, c) => (v < 0 ? this.at[c] : Math.min(Arm.MAX[c], Math.max(Arm.MIN[c], v)))); this.moving = true; }
+      else if (word === 'A' && n.length === 4) { this.to = n.map((v, c) => (v < 0 ? this.at[c] : Arm.clamp(v, c))); this.moving = true; }
+      else if (['N', 'M', 'D'].includes(word)) { if (n.length === 4) this.reply(word + ' ' + n.join(' ')); }
       else if (word === 'PING') this.reply('PONG');
       else if (word !== 'HB') this.reply('ERR UNKNOWN');
     }

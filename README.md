@@ -31,7 +31,7 @@ The symbols move with the rover. In voice mode the chakra floats around the rove
 
 The servos plug straight into the ESP32 pins; no PCA9685 board is used. They get 6 V on their red wires from a buck converter of at least 3 A, never from the ESP32. Take the two small jumpers off ENA and ENB. Switch the battery off before plugging in USB.
 
-**Every time it is switched on, all four servos go to the default position, 90 degrees.** The shoulder and elbow move first, and they move quickly, so keep clear. Fit the servo horns in that position: arm facing forward and straight up, jaws half open. The collision check depends on this.
+**Every time it is switched on, each servo goes to its own default position.** This first move is quick, so keep clear, and tap **Default position** before switching off. The defaults are 90 until you change them. Fit the servo horns in that position: arm facing forward and straight up, jaws half open. The collision check depends on this.
 
 ## 2. Put the website on Vercel
 
@@ -55,7 +55,8 @@ The servos plug straight into the ESP32 pins; no PCA9685 board is used. They get
 | "base left", "shoulder up", "elbow down", "gripper open" | moves that servo by 25 degrees, or opens or closes the gripper |
 | "elbow 60", "base left 40 degrees", "shoulder up a little" | moves it to, or by, that much |
 | "arm up", "pick it up", "put it down", "carry", "wave" | moves the whole arm |
-| "default" | stops the wheels and moves all four servos to 90 degrees |
+| "default" | stops the wheels and moves every servo to its default position |
+| "save as default" | makes the arm's position now the default |
 | "position 90 60 80 90" | moves base, shoulder, elbow and gripper together |
 | "save position", "play my moves" | records arm positions and plays them back |
 | "go forward", "go back 50 cm", "turn right 45 degrees", "keep going forward" | drives |
@@ -66,6 +67,10 @@ The servos plug straight into the ESP32 pins; no PCA9685 board is used. They get
 Many Hindi words work too, such as "aage chalo", "haath upar" and "ruko". Choose Hindi in **Settings** to have it listen in Hindi. Listening needs the internet; the buttons and sliders do not.
 
 "Pick it up" reaches the floor about 5 cm in front of the bumper. How far voice closes the gripper is in **Settings**.
+
+## Default position and danger zones
+
+Connect the rover and tap **Arm setup** in remote mode. Move a servo with its slider, then tap the button under **Safe from**, **Default** or **Safe to** to use that angle, or type one. **Try default** moves the arm there without saving. **Save to rover** keeps everything. Outside the safe range is the servo's danger zone, and the rover won't go there from a slider, a button or a voice command. To widen a range, type the new angle and save, then try it. Pick up and Put down need shoulder 0 and elbow 18, so a smaller range stops them above the floor. The rover keeps these when it is switched off. The strip under each slider is red where that servo would leave its safe range or make the arm hit the rover or the floor, and it changes as the other servos move.
 
 ## Your own commands
 

@@ -21,8 +21,14 @@ function readSettings() {
   send('AV ' + cfg.armSpeed);
 }
 
+/* ---------- Each servo's default position and safe range ---------- */
+const four = (v, or) => (Array.isArray(v) && v.length === 4 && v.every(Number.isFinite) ? v.slice() : or.slice());
+const setup = (s => ({ low: four(s.low, Arm.MIN), high: four(s.high, Arm.MAX), def: four(s.def, Arm.HOME), unsent: !!s.unsent }))(store.get('arm', null) || {});
+Arm.setLimits(setup.low, setup.high);
+let asked = false;  // waiting for the rover to answer about these
+
 /* ---------- What the rover last reported ---------- */
-const state = { speed: 70, drive: 'STOP', at: Arm.HOME.slice(), target: Arm.HOME.slice(), armMoving: false, noArm: false };
+const state = { speed: 70, drive: 'STOP', at: setup.def.map(Arm.clamp), target: setup.def.map(Arm.clamp), armMoving: false, noArm: false };
 const motifs = createMotifs($('view'));
 let mode = 'remote', view = null, dragging = -1, quiet = null, waiting = null;
 
@@ -63,6 +69,17 @@ function fromRover(raw) {
     if (view) view.setArm(a);
     motifs.set({ arm: state.armMoving });
     showJoints(); showStatus();
+    // If the word "REACHED" got lost on the way, the position itself says so.
+    if (!state.armMoving && waiting && waiting.to && a.every((v, c) => Math.abs(v - waiting.to[c]) <= 1)) settle(true, 'REACHED');
+  } else if (['N', 'M', 'D'].includes(p[0])) {
+    const key = { N: 'low', M: 'high', D: 'def' }[p[0]];
+    setup[key] = four(p.slice(1).map(Number), setup[key]);
+    if (p[0] !== 'D') return;
+    asked = false;
+    if (rx) { if (setup.unsent) $('defNote').textContent = 'Saved on the rover.'; setup.unsent = false; }
+    keepSetup(); fillSetup(setup, true);
+  } else if (p[0] === 'ERR' && asked) {
+    asked = false; warn('This rover has older software, so it can\'t keep your arm setup. Upload the new firmware.');
   } else if (p[0] === 'DONE') settle(true, 'DONE');
   else if (p[0] === 'REACHED') settle(true, 'REACHED');
   else if (p[0] === 'LIMIT') { warn('Stopped: the arm is too close to the rover or the floor. ' + (mode === 'remote' ? 'Tap Default' : 'Say "default"') + ' to lift it clear.'); state.target = state.at.slice(); settle(false); }
@@ -117,6 +134,7 @@ async function openLink() {
   rx = write; chain = Promise.resolve();
   await tx.startNotifications();
   send('V ' + state.speed); send('AV ' + cfg.armSpeed);
+  if (setup.unsent) sendSetup(); else { asked = true; send('D'); }
   clearInterval(beat);
   beat = setInterval(() => send('HB'), 400);  // the rover stops if this goes quiet
   setLink('on'); keepAwake();
@@ -167,9 +185,9 @@ function settle(good, what) {
 }
 function cancel() { job++; settle(false); }
 // Sends a command and resolves when the rover says it has finished.
-function until(what, cmd, ms) {
+function until(what, cmd, ms, to) {
   settle(false);
-  return new Promise(done => { waiting = { what, done, timer: setTimeout(() => settle(false), ms) }; send(cmd); });
+  return new Promise(done => { waiting = { what, done, to, timer: setTimeout(() => settle(false), ms) }; send(cmd); });
 }
 const pause = ms => new Promise(r => setTimeout(r, ms));
 async function moveArm(to, mine) {
@@ -177,7 +195,7 @@ async function moveArm(to, mine) {
   const target = to.map((v, c) => (v < 0 ? state.target[c] : Arm.clamp(v, c)));
   const far = Math.max(...target.map((v, c) => Math.abs(v - state.at[c])));
   state.target = target;
-  const good = await until('REACHED', 'A ' + target.join(' '), 3000 + far / cfg.armSpeed * 1500);
+  const good = await until('REACHED', 'A ' + target.join(' '), 3000 + far / cfg.armSpeed * 1500, target);
   if (good) await pause(150);  // let the arm settle
   return good && mine === job;
 }
@@ -197,9 +215,12 @@ async function run(steps) {
     else if (s.type === 'play') good = await playMoves(mine);
     else if (s.type === 'arm') {
       for (const pose of Arm.MOVES[s.move](state.target, cfg.grip)) { good = await moveArm(pose, mine); if (!good) break; }
-    } else if (s.type === 'default') {
+    } else if (s.type === 'default' || s.type === 'goto') {
       send('S');
-      for (const pose of Arm.MOVES.home(state.target)) { good = await moveArm(pose, mine); if (!good) break; }
+      for (const pose of Arm.route(state.at, s.to || setup.def)) { good = await moveArm(pose, mine); if (!good) break; }
+    } else if (s.type === 'setdefault') {
+      const problem = saveSetup(setup.low, setup.high, state.at.map(Math.round));
+      if (problem) warn(problem);
     } else if (s.type === 'pose') good = await moveArm(s.to, mine);
     else if (s.type === 'joint') {
       const to = [-1, -1, -1, -1], from = state.target[s.joint];
@@ -287,20 +308,35 @@ const sliders = Arm.JOINTS.map((name, c) => {
   let ends = ENDS[c].slice();
   if (FLIP[c]) ends = [ends[1], ends[0], ends[3], ends[2]];
   box.className = 'joint';
-  box.innerHTML = `<b id="n${c}">${title}</b><output></output><input type="range" min="${Arm.MIN[c]}" max="${Arm.MAX[c]}" step="1" aria-labelledby="n${c}"><div class="ends"><button aria-label="${title} ${ends[0].toLowerCase()}">${ends[0]}</button><button aria-label="${title} ${ends[1].toLowerCase()}">${ends[1]}</button></div>`;
+  box.innerHTML = `<b id="n${c}">${title}</b><output></output><input type="range" min="${Arm.MIN[c]}" max="${Arm.MAX[c]}" step="1" aria-labelledby="n${c}"><div class="zone" aria-hidden="true"></div><div class="ends"><button aria-label="${title} ${ends[0].toLowerCase()}">${ends[0]}</button><button aria-label="${title} ${ends[1].toLowerCase()}">${ends[1]}</button></div>`;
   $('joints').append(box);
   const input = box.querySelector('input'), out = box.querySelector('output'), [low, high] = box.querySelectorAll('.ends button');
+  const zone = box.querySelector('.zone');
+  let drawn = '';
+  const showZone = () => {
+    const key = state.target.map(Math.round).join() + Arm.limits.low + Arm.limits.high;
+    if (key === drawn) return;
+    drawn = key;
+    const lo = Arm.MIN[c], hi = Arm.MAX[c], N = 36, bands = [];
+    for (let i = 0; i < N; i++) {
+      const v = real(lo + (hi - lo) * (i + 0.5) / N), t = state.target.slice(); t[c] = v;
+      const bad = v < Arm.limits.low[c] || v > Arm.limits.high[c] || Arm.depth(t) > 0;
+      bands.push((bad ? '#e3000f ' : '#2aa868 ') + (i / N * 100).toFixed(1) + '% ' + ((i + 1) / N * 100).toFixed(1) + '%');
+    }
+    zone.style.background = 'linear-gradient(to right, ' + bands.join(', ') + ')';
+  };
   const real = v => (FLIP[c] ? Arm.MAX[c] + Arm.MIN[c] - v : +v);
   input.oninput = () => {
     if (dragging < 0) { cancel(); if (state.armMoving) state.target = state.target.slice(); }
     dragging = c;
-    const t = state.target.slice(); t[c] = real(input.value);
+    const t = state.target.slice(), want = real(input.value); t[c] = Arm.clamp(want, c);
+    if (t[c] !== want) warn(title + ' stops at ' + t[c] + '°. Past that is its danger zone. You can change that in Arm setup.');
     sendArm(t); showJoints();
   };
   const drop = () => { if (dragging === c) dragging = -1; };
   input.onchange = drop; input.onpointercancel = drop; input.onblur = drop;
   [[low, ends[2]], [high, ends[3]]].forEach(([b, v]) => { b.onclick = () => run([typeof v === 'number' ? { type: 'joint', joint: c, by: v } : { type: 'joint', joint: c, to: v === 'open' ? Arm.OPEN : Arm.SHUT }]); });
-  return { show() { const v = Math.round(state.target[c]); input.value = real(v); input.setAttribute('aria-valuetext', v + ' degrees'); out.textContent = v + '°'; fill(input); } };
+  return { show() { const v = Math.round(state.target[c]); input.value = real(v); input.setAttribute('aria-valuetext', v + ' degrees'); out.textContent = v + '°'; fill(input); showZone(); } };
 });
 const SAY = ['base left, base right', 'shoulder up, shoulder down', 'elbow up, elbow 60', 'gripper open, gripper close'];
 const angles = Arm.JOINTS.map((name, c) => {
@@ -316,10 +352,57 @@ function showCare() {
   el.classList.toggle('near', near);
   if (el.textContent !== CARE[+near]) el.textContent = CARE[+near];
 }
-function showJoints() { showCare(); sliders.forEach(s => s.show()); angles.forEach((o, c) => { o.textContent = Math.round(state.at[c]) + '°'; }); }
+function showJoints() { showCare(); showUse(); sliders.forEach(s => s.show()); angles.forEach((o, c) => { o.textContent = Math.round(state.at[c]) + '°'; }); }
 document.querySelectorAll('[data-move]').forEach(b => { b.onclick = () => run([{ type: 'arm', move: b.dataset.move }]).then(showJoints); });
 
 $('defaultBtn').onclick = () => run([{ type: 'default' }]).then(showJoints);
+
+/* ---------- Arm setup ---------- */
+function keepSetup() { Arm.setLimits(setup.low, setup.high); store.set('arm', setup); showJoints(); }
+function sendSetup() { asked = true; send('N ' + setup.low.join(' ')); send('M ' + setup.high.join(' ')); send('D ' + setup.def.join(' ')); }
+// Returns what is wrong, or '' once it is saved.
+function saveSetup(low, high, def) {
+  for (let c = 0; c < 4; c++) {
+    const name = Arm.JOINTS[c][0].toUpperCase() + Arm.JOINTS[c].slice(1), all = [low[c], high[c], def[c]];
+    if (!all.every(Number.isInteger)) return name + ': fill in all three boxes with whole numbers.';
+    if (all.some(v => v < Arm.MIN[c] || v > Arm.MAX[c])) return name + ': use angles from ' + Arm.MIN[c] + ' to ' + Arm.MAX[c] + '.';
+    if (low[c] >= high[c]) return name + ': "Safe from" must be smaller than "Safe to".';
+    if (def[c] < low[c] || def[c] > high[c]) return name + ': the default must be inside its safe range.';
+  }
+  if (Arm.depth(def) > 0) return 'In that default position the arm would hit the rover or the floor. Change the shoulder or elbow.';
+  Object.assign(setup, { low: low.slice(), high: high.slice(), def: def.slice(), unsent: true });
+  keepSetup(); sendSetup();
+  return '';
+}
+// The boxes sit under each slider, so an angle can be tried on the real arm before it is saved.
+const boxes = { low: [], def: [], high: [] };
+document.querySelectorAll('.joint').forEach((joint, c) => {
+  const row = document.createElement('div'); row.className = 'set';
+  [['low', 'Safe from'], ['def', 'Default'], ['high', 'Safe to']].forEach(([k, text]) => {
+    const cell = document.createElement('div'), label = document.createElement('label'), i = document.createElement('input');
+    Object.assign(i, { type: 'number', id: k + c, min: Arm.MIN[c], max: Arm.MAX[c], step: 1 }); i.setAttribute('aria-label', Arm.JOINTS[c] + ' ' + text.toLowerCase());
+    i.oninput = () => { $('defNote').textContent = 'Not saved yet.'; };
+    const use = document.createElement('button'); use.type = 'button'; use.className = 'use'; use.setAttribute('aria-label', Arm.JOINTS[c] + ' ' + text.toLowerCase() + ': use the angle now');
+    use.onclick = () => { i.value = Math.round(state.target[c]); i.oninput(); };
+    label.append(text, i); cell.append(label, use); row.append(cell); boxes[k][c] = i;
+  });
+  joint.append(row);
+});
+function showUse() { document.querySelectorAll('.joint').forEach((j, c) => j.querySelectorAll('.use').forEach(b => { b.textContent = 'Use ' + Math.round(state.target[c]) + '°'; })); }
+function fillSetup(s, quiet) { Object.keys(boxes).forEach(k => { if (s[k]) boxes[k].forEach((i, c) => { i.value = s[k][c]; }); }); if (!quiet) $('defNote').textContent = 'Not saved yet.'; }
+const typed = k => boxes[k].map(i => (i.value === '' ? NaN : +i.value));
+function setting(on) { $('arm').classList.toggle('setting', on); $('defEnd').hidden = !on; fillSetup(setup, true); $('defNote').textContent = ''; $('arm').scrollTop = 0; }
+$('defaultSet').onclick = () => setting(true);
+$('defDone').onclick = () => setting(false);
+$('defHere').onclick = () => fillSetup({ def: state.target.map(Math.round) });
+$('defReset').onclick = () => fillSetup({ low: Arm.MIN, high: Arm.MAX, def: Arm.HOME });
+$('defTry').onclick = () => {
+  const def = typed('def');
+  if (!def.every(Number.isInteger)) $('defNote').textContent = 'Fill in all four default angles first.';
+  else if (Arm.depth(def) > 0) $('defNote').textContent = 'In that position the arm would hit the rover or the floor.';
+  else run([{ type: 'goto', to: def }]).then(showJoints);
+};
+$('defSave').onclick = () => { $('defNote').textContent = 'Saving to the rover...'; const problem = saveSetup(typed('low'), typed('high'), typed('def')); if (problem || !rx) $('defNote').textContent = problem || 'Saved here. It goes to the rover when you connect.'; };
 
 /* ---------- My commands ---------- */
 let own = store.get('commands', []), changing = -1;
@@ -363,7 +446,10 @@ function savePosition() {
 }
 async function playMoves(id) {
   if (!mine.length) { warn('Save some positions first.'); return false; }
-  for (const p of mine.slice()) if (!await moveArm(p, id)) return false;
+  const list = mine.map(p => p.map((v, c) => Arm.clamp(v, c))), good = list.filter(p => Arm.depth(p) <= 0);
+  if (good.length < list.length) warn((list.length - good.length) + ' of your positions would hit the rover or the floor, so they are skipped.');
+  else if (good.every(p => p.every((v, c) => Math.abs(v - state.at[c]) <= 1))) warn('The arm is already there. Move it, save another position, then play.');
+  for (const p of good) for (const step of Arm.route(state.at, p)) if (!await moveArm(step, id)) { if (id === job) warn($('warn').hidden ? 'Playing stopped: the arm didn\'t arrive.' : $('warn').textContent); return false; }
   return true;
 }
 $('saveBtn').onclick = savePosition;

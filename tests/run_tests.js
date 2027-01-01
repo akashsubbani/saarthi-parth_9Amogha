@@ -8,7 +8,7 @@ const ok = (name, got, want) => { n++; try { assert.deepStrictEqual(got, want); 
 const J = ['base', 'shoulder', 'elbow', 'gripper'];
 const short = t => { const r = P.parse(t); return r && r.steps.map(s => ({
   drive: () => s.cmd + (s.ms ? ' ' + s.ms : ''), arm: () => s.move, joint: () => J[s.joint] + (s.to !== undefined ? '=' + s.to : (s.by > 0 ? '+' : '') + s.by),
-  raise: () => (s.only ? 'shoulder up ' : 'raise ') + s.by, speed: () => 'V' + (s.to || (s.by > 0 ? '+' : '') + s.by), stop: () => 'X', save: () => 'save', play: () => 'play', default: () => 'default', pose: () => 'pose ' + s.to.join(), mode: () => 'mode ' + (s.to || 'other') })[s.type]()).join('; '); };
+  raise: () => (s.only ? 'shoulder up ' : 'raise ') + s.by, speed: () => 'V' + (s.to || (s.by > 0 ? '+' : '') + s.by), stop: () => 'X', save: () => 'save', play: () => 'play', default: () => 'default', setdefault: () => 'setdefault', pose: () => 'pose ' + s.to.join(), mode: () => 'mode ' + (s.to || 'other') })[s.type]()).join('; '); };
 const cases = [
   // Wheels
   ['Go forward', 'F 2000'], ['Saarthi go forward', 'F 2000'], ['hey sarthi, turn left', 'L 600'], ['सारथी आगे चलो', 'F 2000'], ['move ahead for 3 seconds', 'F 3000'], ['go back', 'B 2000'], ['reverse two seconds', 'B 2000'],
@@ -33,6 +33,7 @@ const cases = [
   ['कोहनी ऊपर', 'elbow+25'], ['कंधा नीचे', 'shoulder-25'], ['बेस बाएं', 'base+25'], ['base up', null], ['gripper left', null], ['elbow left', null],
   // Default position, and the whole arm at once
   ['default', 'default'], ['Saarthi go to default position', 'default'], ['move everything to the default position', 'default'], ['डिफ़ॉल्ट', 'default'], ['go back then default', 'B 2000; default'], ['that is the default setting', null],
+  ['save as default', 'setdefault'], ['set this as default', 'setdefault'], ['set to default', 'default'],
   ['position 90 60 80 90', 'pose 90,60,80,90'], ['position 90 60', null],
   // Modes
   ['voice mode', 'mode voice'], ['switch to voice control', 'mode voice'], ['Saarthi, voice mode please', 'mode voice'], ['remote mode', 'mode remote'], ['remote control', 'mode remote'], ['go to manual mode', 'mode remote'], ['voice mood', 'mode voice'],
@@ -81,6 +82,21 @@ for (const [name, plan] of Object.entries(Arm.MOVES)) {
   }
   ok('"' + name + '" never hits the rover or the floor', hits, 0);
 }
+
+/* ---- Going to a default position, and the danger zones ---- */
+let bumps = 0;
+for (const to of [[90, 90, 90, 90], [90, 110, 10, 90], [45, 60, 60, 60], [150, 120, 100, 110]]) for (let b = 0; b <= 180; b += 45) for (let sh = 0; sh <= 180; sh += 20) for (let e = 0; e <= 180; e += 20) {
+  let at = [b, sh, e, 90];
+  if (Arm.depth(at) > 0) continue;
+  for (const step of Arm.route(at, to)) { if (!Arm.clear(at, step)) bumps++; at = step; }
+}
+ok('the way to a default position is always clear', bumps, 0);
+Arm.setLimits([10, 40, 30, 60], [170, 130, 150, 200]);
+ok('limits are applied', [[0, 0, 0, 0], [180, 180, 180, 180]].map(p => p.map(Arm.clamp)), [[10, 40, 30, 60], [170, 130, 150, 125]]);
+s = start(); s.r.send('A 90 0 90 90'); s.go(3000); ok('the arm stays out of a danger zone', s.r.at, [90, 40, 90, 90]);
+Arm.setLimits([120, 0, 0, 55], [60, 180, 180, 125]); ok('a range never turns inside out', [Arm.limits.low[0], Arm.limits.high[0]], [120, 120]);
+Arm.setLimits([0, 100, 20, 55], [80, 150, 80, 125]); ok('a range does not need 90 in it', Arm.route([40, 120, 50, 90], [70, 105, 30, 90]), [[70, 105, 30, 90]]);
+Arm.setLimits(Arm.MIN, Arm.MAX);
 
 /* ---- The advice in the caution note ---- */
 let unsafe = 0;

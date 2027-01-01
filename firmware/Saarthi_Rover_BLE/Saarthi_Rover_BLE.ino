@@ -19,6 +19,10 @@
     A b s e g            move the arm: base shoulder elbow gripper in degrees,
                          -1 leaves that joint where it is
     AV n                 arm speed 10-180 degrees a second
+    N b s e g            lowest angle allowed for each servo (kept when switched off)
+    M b s e g            highest angle allowed for each servo (kept when switched off)
+    D b s e g            default position, used at every switch-on (kept when switched off)
+    D                    replies with the N, M and D that are set
     HB                   heartbeat from the website (no reply)
     PING                 replies PONG
   Replies
@@ -31,6 +35,7 @@
 */
 
 #include <Arduino.h>
+#include <Preferences.h>
 #include <esp_arduino_version.h>
 #if ESP_ARDUINO_VERSION_MAJOR >= 4
   #include <BLE.h>          // board package 4.x
@@ -71,6 +76,12 @@ const int SERVO_MAX_US = 2500;           // 180 degrees
 const float JOINT_MIN[4] = {0, 0, 0, 55};
 const float JOINT_MAX[4] = {180, 180, 180, 125};
 const uint32_t ARM_TICK_MS = 20;
+
+// Set from the website (Arm setup) and kept in the ESP32's memory.
+float jointLow[4] = {0, 0, 0, 55};
+float jointHigh[4] = {180, 180, 180, 125};
+float jointDefault[4] = {90, 90, 90, 90};
+Preferences memory;
 
 float jointAt[4] = {90, 90, 90, 90};     // where each servo is told to be right now
 float jointTo[4] = {90, 90, 90, 90};     // where it is going
@@ -214,10 +225,40 @@ void servoWrite(int joint, float angle) {
   const float us = SERVO_MIN_US + angle * (SERVO_MAX_US - SERVO_MIN_US) / 180.0f;
   ledcWrite(PIN_SERVO[joint], (uint32_t)lroundf(us * (1 << SERVO_BITS) * SERVO_HZ / 1000000.0f));
 }
-// At every switch-on the arm goes to its default position, 90 degrees on all four servos.
+// ---------------- Default position and danger zones ----------------
+void checkSetup() {
+  for (int c = 0; c < 4; c++) {
+    jointLow[c] = constrain(jointLow[c], JOINT_MIN[c], JOINT_MAX[c]);
+    jointHigh[c] = constrain(jointHigh[c], jointLow[c], JOINT_MAX[c]);
+    jointDefault[c] = constrain(jointDefault[c], jointLow[c], jointHigh[c]);
+  }
+  if (armDepth(jointDefault) > 0)          // never start up inside the rover or the floor
+    for (int c = 0; c < 4; c++) jointDefault[c] = constrain(90.0f, jointLow[c], jointHigh[c]);
+}
+void loadSetup() {
+  uint8_t b[12];
+  memory.begin("saarthi", false);
+  if (memory.getBytesLength("arm") == sizeof b && memory.getBytes("arm", b, sizeof b) == sizeof b)
+    for (int c = 0; c < 4; c++) { jointLow[c] = b[c]; jointHigh[c] = b[4 + c]; jointDefault[c] = b[8 + c]; }
+  checkSetup();
+}
+void saveSetup() {
+  checkSetup();
+  uint8_t b[12];
+  for (int c = 0; c < 4; c++) { b[c] = jointLow[c]; b[4 + c] = jointHigh[c]; b[8 + c] = jointDefault[c]; }
+  memory.putBytes("arm", b, sizeof b);
+}
+void reportSetup(char name, const float v[4]) {
+  char line[24];
+  snprintf(line, sizeof line, "%c %d %d %d %d", name, (int)v[0], (int)v[1], (int)v[2], (int)v[3]);
+  notify(line);
+}
+
+// At every switch-on each servo goes to its own default position, set on the website.
 void startArm() {
   armReady = true;
-  for (int c : {1, 2, 0, 3}) {           // one at a time; shoulder and elbow lift clear before the base turns
+  for (int c = 0; c < 4; c++) jointAt[c] = jointTo[c] = jointDefault[c];
+  for (int c : {1, 2, 0, 3}) {           // one at a time; shoulder and elbow move before the base turns
     if (!ledcAttach(PIN_SERVO[c], SERVO_HZ, SERVO_BITS)) { armReady = false; return; }
     servoWrite(c, jointAt[c]);
     delay(400);
@@ -295,10 +336,17 @@ void handleCommand(char *line) {
   else if (!strcmp(word, "A") && count == 4) {
     if (!armReady) { notify("A NONE"); return; }
     for (int c = 0; c < 4; c++)
-      jointTo[c] = n[c] < 0 ? jointAt[c] : constrain((float)n[c], JOINT_MIN[c], JOINT_MAX[c]);
+      jointTo[c] = n[c] < 0 ? jointAt[c] : constrain((float)n[c], jointLow[c], jointHigh[c]);
     armMoving = true;
   }
   else if (!strcmp(word, "AV") && count == 1) armSpeed = constrain(n[0], 10L, 180L);
+  else if ((!strcmp(word, "N") || !strcmp(word, "M") || !strcmp(word, "D")) && count == 4) {
+    float *to = *word == 'N' ? jointLow : *word == 'M' ? jointHigh : jointDefault;
+    for (int c = 0; c < 4; c++) to[c] = constrain(n[c], 0L, 180L);
+    saveSetup();
+    reportSetup(*word, to);
+  }
+  else if (!strcmp(word, "D") && count == 0) { reportSetup('N', jointLow); reportSetup('M', jointHigh); reportSetup('D', jointDefault); }
   else if (!strcmp(word, "PING")) notify("PONG");
   else notify("ERR UNKNOWN");
 }
@@ -373,6 +421,7 @@ void setup() {
   for (int p : {PIN_ENA, PIN_ENB}) { analogWrite(p, 0); analogWriteFrequency(p, PWM_HZ); }
   pinMode(PIN_LED, OUTPUT);
   stopWheels();
+  loadSetup();
   startArm();
   if (!armReady) Serial.println("The servo pins could not be started. Check PIN_SERVO.");
   setupBle();

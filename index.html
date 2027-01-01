@@ -46,9 +46,16 @@
   <section id="arm" class="panel" aria-label="Arm">
     <div id="joints"></div>
     <p id="armCare" role="status"></p>
-    <div class="moves">
+    <div id="defEnd" hidden>
+      <p>Move a servo with its slider, then tap a button under it to use that angle. You can also type the angle.</p>
+      <p>Outside <b>Safe from</b> and <b>Safe to</b> is the danger zone. The servo won't go there.</p>
+      <div class="moves"><button id="defTry">Try default</button><button id="defHere">All from here</button><button id="defReset">Original</button><button id="defSave" class="main">Save to rover</button><button id="defDone" class="main">Close setup</button></div>
+      <p id="defNote" role="status"></p>
+    </div>
+    <div class="moves" id="ready">
+      <button id="defaultBtn" class="main">Default position</button><button id="defaultSet">Arm setup</button>
       <button data-move="pick" class="main">Pick up</button><button data-move="put" class="main">Put down</button>
-      <button id="defaultBtn">Default</button><button data-move="carry">Carry</button><button data-move="wave">Wave</button>
+      <button data-move="carry">Carry</button><button data-move="wave">Wave</button>
     </div>
     <div class="mine">
       <p><b>My moves</b> <span id="count"></span></p>
@@ -75,7 +82,7 @@
     <div><h3>Each servo by name</h3><ul>
       <li>base left, base right, base 120</li><li>shoulder up, shoulder down, shoulder 60</li><li>elbow up, elbow down, elbow 45</li><li>gripper open, gripper close, gripper 100</li><li>elbow up a little, base left 40 degrees</li></ul>
       <p class="note">Be careful with the shoulder and elbow. If the shoulder is bent, bending the elbow too can hit the chassis. Keep the elbow near 90, or say "default" first.</p>
-      <h3>Whole arm</h3><ul><li>arm up, arm down, arm left, arm right</li><li>pick it up, put it down</li><li>default (stops the wheels, every servo to 90)</li><li>carry, wave</li><li>position 90 60 80 90 (base, shoulder, elbow, gripper)</li><li>save position, play my moves</li></ul></div>
+      <h3>Whole arm</h3><ul><li>arm up, arm down, arm left, arm right</li><li>pick it up, put it down</li><li>default (stops the wheels, every servo to its default)</li><li>save as default</li><li>carry, wave</li><li>position 90 60 80 90 (base, shoulder, elbow, gripper)</li><li>save position, play my moves</li></ul></div>
     <div><h3>Driving</h3><ul><li>go forward, go back</li><li>turn left, turn right 45 degrees, turn around</li><li>go forward 50 cm, go back for 3 seconds</li><li>keep going forward</li><li>faster, slower, speed 50</li><li>stop</li></ul>
       <h3>Several at once</h3><ul><li>go forward 30 cm then pick it up</li><li>base left and gripper open</li></ul>
       <h3>Any time, in both modes</h3><ul><li>stop</li><li>voice mode, remote mode, switch mode</li></ul>

@@ -6,7 +6,13 @@
   const JOINTS = ['base', 'shoulder', 'elbow', 'gripper'];
   const MIN = [0, 0, 0, 55], MAX = [180, 180, 180, 125];
   const OPEN = 115, SHUT = 60, HOME = [90, 90, 90, 90], CARRY = [90, 110, 10, -1];
-  const clamp = (v, c) => Math.min(MAX[c], Math.max(MIN[c], Math.round(v)));
+  // The safe range the person has set for each servo; outside it is that servo's danger zone.
+  const limits = { low: MIN.slice(), high: MAX.slice() };
+  const clamp = (v, c) => Math.min(limits.high[c], Math.max(limits.low[c], Math.round(v)));
+  function setLimits(low, high) {
+    const within = (v, lo, hi, or) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : or);
+    for (let c = 0; c < 4; c++) { limits.low[c] = within(low[c], MIN[c], MAX[c], MIN[c]); limits.high[c] = within(high[c], limits.low[c], MAX[c], MAX[c]); }
+  }
 
   // Each step is [base, shoulder, elbow, gripper]; -1 leaves that joint alone.
   // Lifting first keeps the gripper off the deck, wherever the arm starts.
@@ -50,6 +56,22 @@
     return worst;
   }
 
-  const api = { JOINTS, MIN, MAX, OPEN, SHUT, HOME, MOVES, clamp, depth };
+  // Can the arm go straight from one position to another without touching anything?
+  function clear(from, to) {
+    for (let k = 1; k <= 60; k++) if (depth(from.map((v, c) => v + (to[c] - v) * k / 60)) > 0) return false;
+    return true;
+  }
+  // The steps to a position: straight there, or the first way round that touches nothing.
+  function route(from, to) {
+    const [b, s, e, g] = from, up = [b, 90, 90, g];
+    const ways = [[to], [up, to], [[b, s, 90, g], to], [[b, 90, e, g], to], [up, HOME, to], [[b, s, 90, g], up, HOME, to], [[b, 90, e, g], up, HOME, to], [[90, s, e, g], HOME, to]];
+    for (const w of ways) {
+      const way = w.map(p => p.map(clamp));   // stay out of the danger zones on the way
+      if (way.every((p, i) => clear(i ? way[i - 1] : from, p))) return way;
+    }
+    return [...MOVES.home(from), to];
+  }
+
+    const api = { JOINTS, MIN, MAX, OPEN, SHUT, HOME, MOVES, limits, setLimits, clamp, depth, clear, route };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RoverArm = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -85,7 +85,8 @@
   /* ---------- Everything back to its default position, or the whole arm to four angles ---------- */
   const DEFAULT_WORDS = new Set(set('default go move come return back to in into the a please now set reset everything all rover car arm servo servos position pose mode karo kar do pe par me mein jao'));
   function parsePose(t) {
-    if (has(t, 'default') && known(t, DEFAULT_WORDS) && !/\d/.test(t)) return { steps: [{ type: 'default' }], say: 'Default position' };
+    if (has(t, 'default') && !/^set .*\bas\b/.test(t) && known(t, DEFAULT_WORDS) && !/\d/.test(t)) return { steps: [{ type: 'default' }], say: 'Default position' };
+    if (/^(save|remember|set|make) (this |it |here )?(position )?as (the |my )?default( position)?$|^save (the |my )?default( position)?$/.test(t)) return { steps: [{ type: 'setdefault' }], say: 'Default saved' };
     const p = t.match(/^(?:position|pose) (\d{1,3}) (\d{1,3}) (\d{1,3}) (\d{1,3})$/);
     return p && { steps: [{ type: 'pose', to: p.slice(1).map(Number) }], say: 'Moving the arm' };
   }
