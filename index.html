@@ -45,23 +45,26 @@
 
   <section id="arm" class="panel" aria-label="Arm">
     <div id="joints"></div>
+    <p id="armCare" role="status"></p>
     <div class="moves">
       <button data-move="pick" class="main">Pick up</button><button data-move="put" class="main">Put down</button>
-      <button data-move="home">Home</button><button data-move="carry">Carry</button><button data-move="wave">Wave</button>
+      <button id="defaultBtn">Default</button><button data-move="carry">Carry</button><button data-move="wave">Wave</button>
     </div>
     <div class="mine">
       <p><b>My moves</b> <span id="count"></span></p>
       <button id="saveBtn">Save position</button><button id="playBtn">Play</button><button id="undoBtn">Remove last</button>
     </div>
+    <div class="mine"><p><b>My commands</b></p><div class="ownList"></div><button class="ownOpen">Add or change</button></div>
   </section>
   <section id="voice" class="panel" aria-label="What you can say">
     <h2>Say it</h2>
     <dl id="servoTalk"></dl>
     <dl>
-      <dt>Arm</dt><dd>pick it up, put it down, arm home, wave</dd>
+      <dt>Arm</dt><dd>pick it up, put it down, wave</dd>
       <dt>Drive</dt><dd>go forward, go back 50 cm, turn left, faster</dd>
-      <dt>Any time</dt><dd>stop, remote mode</dd>
+      <dt>Any time</dt><dd>stop, default, remote mode</dd>
     </dl>
+    <div class="mine"><p><b>My commands</b></p><div class="ownList"></div><button class="ownOpen">Add or change</button></div>
     <button id="helpBtn">Everything you can say</button>
   </section>
 </main>
@@ -71,7 +74,8 @@
   <div class="cols">
     <div><h3>Each servo by name</h3><ul>
       <li>base left, base right, base 120</li><li>shoulder up, shoulder down, shoulder 60</li><li>elbow up, elbow down, elbow 45</li><li>gripper open, gripper close, gripper 100</li><li>elbow up a little, base left 40 degrees</li></ul>
-      <h3>Whole arm</h3><ul><li>arm up, arm down, arm left, arm right</li><li>pick it up, put it down</li><li>arm home, carry, wave</li><li>save position, play my moves</li></ul></div>
+      <p class="note">Be careful with the shoulder and elbow. If the shoulder is bent, bending the elbow too can hit the chassis. Keep the elbow near 90, or say "default" first.</p>
+      <h3>Whole arm</h3><ul><li>arm up, arm down, arm left, arm right</li><li>pick it up, put it down</li><li>default (stops the wheels, every servo to 90)</li><li>carry, wave</li><li>position 90 60 80 90 (base, shoulder, elbow, gripper)</li><li>save position, play my moves</li></ul></div>
     <div><h3>Driving</h3><ul><li>go forward, go back</li><li>turn left, turn right 45 degrees, turn around</li><li>go forward 50 cm, go back for 3 seconds</li><li>keep going forward</li><li>faster, slower, speed 50</li><li>stop</li></ul>
       <h3>Several at once</h3><ul><li>go forward 30 cm then pick it up</li><li>base left and gripper open</li></ul>
       <h3>Any time, in both modes</h3><ul><li>stop</li><li>voice mode, remote mode, switch mode</li></ul>
@@ -79,6 +83,21 @@
   </div>
   <p class="note">In remote mode it listens only for "stop" and the mode. Left and right are the rover's own. Pick up works on something about 5 cm in front of the bumper.</p>
   <form method="dialog"><button class="main">Close</button></form>
+</dialog>
+
+<dialog id="own">
+  <h2>My commands</h2>
+  <p class="note">Choose the words, then what the rover should do. In voice mode, say or type your words. In remote mode, tap the button.</p>
+  <ul id="ownRows"></ul>
+  <form id="ownForm">
+    <label>When I say<input type="text" id="ownSay" maxlength="40" autocomplete="off" placeholder="dance"></label>
+    <label>Do this<input type="text" id="ownDo" maxlength="300" autocomplete="off" placeholder="base left then base right then default"></label>
+    <p class="note">Use any command the rover knows, with "then" between them.</p>
+    <button type="button" id="ownHere">Add the arm's position now</button>
+    <p id="ownNote" role="status"></p>
+    <button class="main">Save command</button>
+  </form>
+  <form method="dialog"><button>Close</button></form>
 </dialog>
 
 <dialog id="settings">

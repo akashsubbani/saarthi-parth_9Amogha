@@ -19,7 +19,7 @@
     'हाथ': 'arm', 'आर्म': 'arm', 'बाजू': 'arm', 'ग्रिपर': 'gripper', 'पंजा': 'gripper', 'शोल्डर': 'shoulder', 'कंधा': 'shoulder', 'एल्बो': 'elbow', 'कोहनी': 'elbow', 'बेस': 'base',
     'ऊपर': 'up', 'नीचे': 'down', 'खोलो': 'open', 'खोल': 'open', 'ओपन': 'open', 'क्लोज': 'close', 'उठाओ': 'uthao', 'उठा': 'uthao', 'लो': 'lo', 'पकड़ो': 'grab', 'पकड़': 'grab', 'छोड़ो': 'release', 'छोड़': 'release', 'रखो': 'rakho', 'रख': 'rakho',
     'वॉइस': 'voice', 'वॉयस': 'voice', 'वाइस': 'voice', 'आवाज': 'voice', 'रिमोट': 'remote', 'मैनुअल': 'remote', 'मोड': 'mode', 'कंट्रोल': 'control', 'बदलो': 'change', 'चालू': 'chalu', 'ऑन': 'on',
-    'नमस्ते': 'namaste', 'होम': 'home', 'पिक': 'pick', 'अप': 'up', 'डाउन': 'down', 'इसे': 'it', 'इसको': 'it',
+    'नमस्ते': 'namaste', 'होम': 'home', 'पिक': 'pick', 'अप': 'up', 'डाउन': 'down', 'इसे': 'it', 'इसको': 'it', 'डिफॉल्ट': 'default', 'डिफाल्ट': 'default',
   };
   const strip = w => w.replace(/\u093c/g, '').replace(/\u0901/g, '\u0902').normalize('NFC');
   const FIX = {
@@ -80,6 +80,14 @@
     if ((voice && remote) || !(has(t, 'mode|control|switch|change') || /^(voice|remote)$/.test(t))) return null;
     if (!voice && !remote && !(has(t, 'mode') && has(t, 'switch|change'))) return null;
     return { steps: [{ type: 'mode', to: voice ? 'voice' : remote ? 'remote' : '' }], say: '' };
+  }
+
+  /* ---------- Everything back to its default position, or the whole arm to four angles ---------- */
+  const DEFAULT_WORDS = new Set(set('default go move come return back to in into the a please now set reset everything all rover car arm servo servos position pose mode karo kar do pe par me mein jao'));
+  function parsePose(t) {
+    if (has(t, 'default') && known(t, DEFAULT_WORDS) && !/\d/.test(t)) return { steps: [{ type: 'default' }], say: 'Default position' };
+    const p = t.match(/^(?:position|pose) (\d{1,3}) (\d{1,3}) (\d{1,3}) (\d{1,3})$/);
+    return p && { steps: [{ type: 'pose', to: p.slice(1).map(Number) }], say: 'Moving the arm' };
   }
 
   /* ---------- Arm ---------- */
@@ -175,10 +183,14 @@
   const NAMES = 'saarthi|sarthi|sarathi|saarathi|sarti|shakti|सारथी|सारथि|साथी|car';
   const WAKE = new RegExp('^(?:(?:hey|hi|ok|okay|hello) )?(?:' + NAMES + ')(?: |$)');
 
-  // opts: { driveMs, turnMs, cmPerSec, speed } -> null or { steps, say }
+  // A phrase as it is compared: small differences in spelling and the rover's name don't count.
+  const phrase = raw => normalise(raw).replace(WAKE, '').trim();
+
+  // opts: { driveMs, turnMs, cmPerSec, speed, own } -> null or { steps, say }
+  // own is the person's own commands: [{ say: 'dance', do: 'base left then base right' }]
   function parse(raw, opts) {
     const o = Object.assign({ driveMs: 2000, turnMs: 600, cmPerSec: 30, speed: 70 }, opts || {});
-    let t = normalise(raw).replace(WAKE, '').trim();
+    let t = phrase(raw);
     if (!t) return null;
     const until = /\b(until|till) (i|you) (say|hear) (stop|ruko)\b/, forever = until.test(t);
     t = t.replace(until, '').replace(/\s+/g, ' ').trim();
@@ -186,6 +198,11 @@
 
     const mode = parseMode(t);
     if (mode) return mode;
+    const own = (o.own || []).find(c => phrase(c.say) === t);
+    if (own) {
+      const does = parse(own.do, Object.assign({}, o, { own: null }));
+      return does && { steps: does.steps, say: 'Okay, ' + own.say };
+    }
 
     const steps = [], says = [];
     let armBefore = false;
@@ -193,7 +210,7 @@
       const p = raw.replace(/\s+/g, ' ').trim();
       if (!p) continue;
       // "move the arm left and up": the second half still means the arm.
-      const one = parseArm(p) || (armBefore && /^(up|down|left|right)\b/.test(p) && parseArm('arm ' + p)) || parseDrive(p, o);
+      const one = parsePose(p) || parseArm(p) || (armBefore && /^(up|down|left|right)\b/.test(p) && parseArm('arm ' + p)) || parseDrive(p, o);
       if (!one) return null;
       armBefore = /\barm\b/.test(p);
       const s = one.steps[0];
@@ -211,8 +228,17 @@
     if (steps.slice(0, -1).some(s => s.type === 'drive' && !s.ms)) return null;
     return { steps, say: says.length > 2 ? 'Okay, here I go' : says.join(', then ').replace(/, then (.)/, (m, c) => ', then ' + c.toLowerCase()) };
   }
+  // Why a person's own command can't be saved, or '' if it can.
+  function ownProblem(say, does) {
+    if (!phrase(say)) return 'Type the words you want to say.';
+    const now = parse(say), first = now && now.steps[0].type;
+    if (['stop', 'mode', 'default'].includes(first)) return 'Those words are already used for stop, default or changing the mode. Choose others.';
+    const r = parse(does);
+    if (!r || ['stop', 'mode'].includes(r.steps[0].type)) return 'The rover doesn\'t know that movement. Try something like "base left then elbow 60".';
+    return '';
+  }
   const isStop = raw => STOP.test(normalise(raw));
 
-  const api = { parse, isStop, normalise, pace };
+  const api = { parse, isStop, normalise, pace, phrase, ownProblem };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.RoverParser = api;
 })(typeof self !== 'undefined' ? self : this);

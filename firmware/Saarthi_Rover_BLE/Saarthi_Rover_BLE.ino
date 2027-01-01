@@ -1,12 +1,12 @@
 /*
   SAARTHI ROVER - Bluetooth firmware for the ESP32 DevKit V1
   ----------------------------------------------------------
-  Four TT motors on one L298N (left pair, right pair) and a 4-servo arm on a
-  PCA9685. The website sends short text commands over Bluetooth Low Energy
+  Four TT motors on one L298N (left pair, right pair) and a 4-servo arm
+  wired straight to the ESP32. The website sends short text commands over Bluetooth Low Energy
   (Nordic UART Service). Connect with the website's Connect button, not from the
   phone's Bluetooth settings.
 
-  The wiring is the same as the earlier Wi-Fi firmware, so nothing has to be moved.
+  The wiring differs from the earlier firmware: see the pins below. No PCA9685 is used.
   Arduino IDE: board package "esp32 by Espressif Systems" 3.x or 4.x,
   board "DOIT ESP32 DEVKIT V1". No extra libraries are needed.
 
@@ -26,12 +26,11 @@
     REACHED              the arm arrived
     LIMIT                the arm stopped because it would hit the rover or the floor
     STAT <move> <speed>  twice a second, and at once when the movement changes
-    A b s e g <I|M>      where the arm is, idle or moving. "A NONE" = no servo board
+    A b s e g <I|M>      where the arm is, idle or moving. "A NONE" = servos could not start
   Replies stay within 20 characters, the smallest Bluetooth packet.
 */
 
 #include <Arduino.h>
-#include <Wire.h>
 #include <esp_arduino_version.h>
 #if ESP_ARDUINO_VERSION_MAJOR >= 4
   #include <BLE.h>          // board package 4.x
@@ -46,7 +45,7 @@
 
 // ---------------- Change these to suit your rover ----------------
 const char *BLE_NAME = "Saarthi";        // keep "Saarthi" at the start, the website looks for it
-const bool LEFT_INVERT = false;          // true if the left wheels run backwards
+const bool LEFT_INVERT = true;           // true if the left wheels run backwards
 const bool RIGHT_INVERT = false;         // true if the right wheels run backwards
 const float MOTOR_RATED_VOLTS = 6.0;     // yellow TT motors are 3 to 6 V
 const float BATTERY_FULL_VOLTS = 8.4;    // two Li-ion cells in series, fully charged
@@ -56,19 +55,19 @@ const int TURN_PERCENT = 80;             // turning on the spot, as a % of the d
 const int ARC_INNER_PERCENT = 35;        // inner wheels on a forward-left or forward-right curve
 const bool ARM_GUARD = true;             // stop the arm before it hits the rover or the floor
 
-// ---------------- Pins (same as the Wi-Fi firmware) ----------------
-const int PIN_ENA = 25, PIN_IN1 = 26, PIN_IN2 = 27;   // L298N, left pair (OUT1, OUT2)
-const int PIN_ENB = 14, PIN_IN3 = 32, PIN_IN4 = 33;   // L298N, right pair (OUT3, OUT4)
-const int PIN_SDA = 21, PIN_SCL = 22;                 // PCA9685
+// ---------------- Pins ----------------
+const int PIN_ENA = 27, PIN_IN1 = 13, PIN_IN2 = 14;   // L298N, left pair (OUT1, OUT2)
+const int PIN_ENB = 23, PIN_IN3 = 26, PIN_IN4 = 4;    // L298N, right pair (OUT3, OUT4)
+const int PIN_SERVO[4] = {12, 33, 25, 15};            // base, shoulder, elbow, gripper
 const int PIN_LED = 2;                                // blue light on the board: on = connected
 const int PWM_HZ = 1000;
 
 // ---------------- Arm ----------------
-// Servo channels: 0 base, 1 shoulder, 2 elbow, 3 gripper.
+// Joint order everywhere: 0 base, 1 shoulder, 2 elbow, 3 gripper.
 // All servos at 90 = arm facing forward, pointing straight up, jaws half open.
-const uint8_t PCA_ADDRESS = 0x40;
-const int SERVO_MIN_COUNT = 102;         // 0 degrees, 0.5 ms
-const int SERVO_MAX_COUNT = 512;         // 180 degrees, 2.5 ms
+const int SERVO_HZ = 50, SERVO_BITS = 14;
+const int SERVO_MIN_US = 500;            // 0 degrees
+const int SERVO_MAX_US = 2500;           // 180 degrees
 const float JOINT_MIN[4] = {0, 0, 0, 55};
 const float JOINT_MAX[4] = {180, 180, 180, 125};
 const uint32_t ARM_TICK_MS = 20;
@@ -76,7 +75,7 @@ const uint32_t ARM_TICK_MS = 20;
 float jointAt[4] = {90, 90, 90, 90};     // where each servo is told to be right now
 float jointTo[4] = {90, 90, 90, 90};     // where it is going
 float armSpeed = 60;                     // degrees a second
-bool pcaReady = false;
+bool armReady = false;
 bool armMoving = false;
 bool armChanged = true;                  // position not yet reported
 
@@ -174,9 +173,11 @@ const Box SOLID[] = {
   {-14, 14, 67, 21, 70},                                           // buck converter
   {11, 79, 88, -34, 34},                                           // arm tower
 };
+const float BODY_GAP = 8;                // mm to stay clear of the rover itself (not the floor)
 const float BASE_X = 45, SHOULDER_Y = 114, UPPER_ARM = 65;
 
-// How deep the arm would be inside something, in mm. 0 or less is clear.
+// How far the arm would be inside something, or inside the gap around the rover, in mm.
+// 0 or less is clear.
 float armDepth(const float j[4]) {
   const float rad = 0.01745329f;
   const float yaw = (j[0] - 90) * rad, s = j[1] * rad, f = (j[1] + j[2] - 90) * rad;
@@ -200,6 +201,7 @@ float armDepth(const float j[4]) {
     const float x = BASE_X + r * cy + p[2] * sy, z = p[2] * cy - r * sy;
     for (const Box &b : SOLID) {
       float d = min(min(min(x - b.x0, b.x1 - x), min(z - b.z0, b.z1 - z)), b.top - y);
+      if (&b != SOLID) d += BODY_GAP;      // the first box is the floor
       if (d > worst) worst = d;
     }
   }
@@ -207,47 +209,27 @@ float armDepth(const float j[4]) {
 }
 // [/guard]
 
-// ---------------- PCA9685 servo board ----------------
-bool pcaWrite(uint8_t reg, uint8_t value) {
-  Wire.beginTransmission(PCA_ADDRESS);
-  Wire.write(reg);
-  Wire.write(value);
-  return Wire.endTransmission() == 0;
+// ---------------- Servos, straight from the ESP32 pins ----------------
+void servoWrite(int joint, float angle) {
+  const float us = SERVO_MIN_US + angle * (SERVO_MAX_US - SERVO_MIN_US) / 180.0f;
+  ledcWrite(PIN_SERVO[joint], (uint32_t)lroundf(us * (1 << SERVO_BITS) * SERVO_HZ / 1000000.0f));
 }
-bool servoWrite(int channel, float angle) {
-  const int count = SERVO_MIN_COUNT + (int)lroundf(angle * (SERVO_MAX_COUNT - SERVO_MIN_COUNT) / 180.0f);
-  Wire.beginTransmission(PCA_ADDRESS);
-  Wire.write(0x06 + 4 * channel);
-  Wire.write(0); Wire.write(0);
-  Wire.write(count & 0xFF); Wire.write(count >> 8);
-  return Wire.endTransmission() == 0;
-}
+// At every switch-on the arm goes to its default position, 90 degrees on all four servos.
 void startArm() {
-  pcaReady = pcaWrite(0x00, 0x10)        // sleep, so the frequency can be set
-          && pcaWrite(0xFE, 121)         // 50 Hz
-          && pcaWrite(0x00, 0x20);       // wake, with register auto-increment
-  if (!pcaReady) return;
-  delay(5);
-  for (int c = 0; c < 4; c++) {          // one at a time, to go easy on the 6 V supply
-    if (!servoWrite(c, jointAt[c])) { pcaReady = false; return; }
-    delay(250);
+  armReady = true;
+  for (int c : {1, 2, 0, 3}) {           // one at a time; shoulder and elbow lift clear before the base turns
+    if (!ledcAttach(PIN_SERVO[c], SERVO_HZ, SERVO_BITS)) { armReady = false; return; }
+    servoWrite(c, jointAt[c]);
+    delay(400);
   }
 }
 
 void holdArm() { for (int c = 0; c < 4; c++) jointTo[c] = jointAt[c]; armMoving = false; armChanged = true; }
 
 void updateArm() {
-  static uint32_t last = 0, lastTry = 0;
+  static uint32_t last = 0;
   const uint32_t now = millis();
-  if (!pcaReady) {                       // look for the board again every 2 seconds
-    if (now - lastTry >= 2000 && current == M_STOP) {
-      lastTry = now;
-      startArm();
-      if (pcaReady) armChanged = true;
-    }
-    return;
-  }
-  if (!armMoving || now - last < ARM_TICK_MS) return;
+  if (!armReady || !armMoving || now - last < ARM_TICK_MS) return;
   last = now;
 
   // All joints start and finish together.
@@ -261,7 +243,7 @@ void updateArm() {
     if (depth > 0 && depth >= armDepth(jointAt)) { holdArm(); notify("LIMIT"); return; }
   }
   for (int c = 0; c < 4; c++) {
-    if (next[c] != jointAt[c] && !servoWrite(c, next[c])) { pcaReady = false; holdArm(); return; }
+    if (next[c] != jointAt[c]) servoWrite(c, next[c]);
     jointAt[c] = next[c];
   }
   armChanged = true;
@@ -274,7 +256,7 @@ void reportArm() {
   if (!linked || !(now - last >= 1000 || (armChanged && now - last >= 100))) return;
   last = now;
   armChanged = false;
-  if (!pcaReady) { notify("A NONE"); return; }
+  if (!armReady) { notify("A NONE"); return; }
   char line[24];
   snprintf(line, sizeof line, "A %d %d %d %d %c", (int)lroundf(jointAt[0]), (int)lroundf(jointAt[1]),
            (int)lroundf(jointAt[2]), (int)lroundf(jointAt[3]), armMoving ? 'M' : 'I');
@@ -311,7 +293,7 @@ void handleCommand(char *line) {
     if (current != M_STOP) applyMove(current);
   }
   else if (!strcmp(word, "A") && count == 4) {
-    if (!pcaReady) { notify("A NONE"); return; }
+    if (!armReady) { notify("A NONE"); return; }
     for (int c = 0; c < 4; c++)
       jointTo[c] = n[c] < 0 ? jointAt[c] : constrain((float)n[c], JOINT_MIN[c], JOINT_MAX[c]);
     armMoving = true;
@@ -391,11 +373,8 @@ void setup() {
   for (int p : {PIN_ENA, PIN_ENB}) { analogWrite(p, 0); analogWriteFrequency(p, PWM_HZ); }
   pinMode(PIN_LED, OUTPUT);
   stopWheels();
-  Wire.begin(PIN_SDA, PIN_SCL);
-  Wire.setClock(100000);
-  Wire.setTimeOut(10);                   // a loose wire must never hold up the wheels
   startArm();
-  if (!pcaReady) Serial.println("PCA9685 not found at 0x40. Check SDA 21, SCL 22, VCC 3V3 and GND.");
+  if (!armReady) Serial.println("The servo pins could not be started. Check PIN_SERVO.");
   setupBle();
   Serial.println(String("Ready. Advertising as ") + BLE_NAME);
 }

@@ -8,7 +8,7 @@ const ok = (name, got, want) => { n++; try { assert.deepStrictEqual(got, want); 
 const J = ['base', 'shoulder', 'elbow', 'gripper'];
 const short = t => { const r = P.parse(t); return r && r.steps.map(s => ({
   drive: () => s.cmd + (s.ms ? ' ' + s.ms : ''), arm: () => s.move, joint: () => J[s.joint] + (s.to !== undefined ? '=' + s.to : (s.by > 0 ? '+' : '') + s.by),
-  raise: () => (s.only ? 'shoulder up ' : 'raise ') + s.by, speed: () => 'V' + (s.to || (s.by > 0 ? '+' : '') + s.by), stop: () => 'X', save: () => 'save', play: () => 'play', mode: () => 'mode ' + (s.to || 'other') })[s.type]()).join('; '); };
+  raise: () => (s.only ? 'shoulder up ' : 'raise ') + s.by, speed: () => 'V' + (s.to || (s.by > 0 ? '+' : '') + s.by), stop: () => 'X', save: () => 'save', play: () => 'play', default: () => 'default', pose: () => 'pose ' + s.to.join(), mode: () => 'mode ' + (s.to || 'other') })[s.type]()).join('; '); };
 const cases = [
   // Wheels
   ['Go forward', 'F 2000'], ['Saarthi go forward', 'F 2000'], ['hey sarthi, turn left', 'L 600'], ['सारथी आगे चलो', 'F 2000'], ['move ahead for 3 seconds', 'F 3000'], ['go back', 'B 2000'], ['reverse two seconds', 'B 2000'],
@@ -31,6 +31,9 @@ const cases = [
   ['elbow down', 'elbow-25'], ['elbow 60', 'elbow=60'], ['elbow sixty degrees', 'elbow=60'], ['el bow up', 'elbow+25'], ['set the elbow to 45', 'elbow=45'],
   ['gripper open', 'gripper=115'], ['gripper close', 'gripper=60'], ['grip her open', 'gripper=115'], ['gripper half', 'gripper=90'], ['gripper 100 degrees', 'gripper=100'], ['base left then elbow down then gripper close', 'base+25; elbow-25; gripper=60'],
   ['कोहनी ऊपर', 'elbow+25'], ['कंधा नीचे', 'shoulder-25'], ['बेस बाएं', 'base+25'], ['base up', null], ['gripper left', null], ['elbow left', null],
+  // Default position, and the whole arm at once
+  ['default', 'default'], ['Saarthi go to default position', 'default'], ['move everything to the default position', 'default'], ['डिफ़ॉल्ट', 'default'], ['go back then default', 'B 2000; default'], ['that is the default setting', null],
+  ['position 90 60 80 90', 'pose 90,60,80,90'], ['position 90 60', null],
   // Modes
   ['voice mode', 'mode voice'], ['switch to voice control', 'mode voice'], ['Saarthi, voice mode please', 'mode voice'], ['remote mode', 'mode remote'], ['remote control', 'mode remote'], ['go to manual mode', 'mode remote'], ['voice mood', 'mode voice'],
   ['switch mode', 'mode other'], ['change the mode', 'mode other'], ['वॉइस मोड', 'mode voice'], ['रिमोट मोड चालू करो', 'mode remote'], ['mode badlo', 'mode other'], ['remote', 'mode remote'], ['where is the remote', null], ['your voice is nice', null], ['mode', null], ['switch on', null],
@@ -41,6 +44,17 @@ const cases = [
 ];
 cases.forEach(([t, want]) => ok('"' + t + '"', short(t), want));
 ok('slower speed takes longer', P.parse('go forward 60 cm', { speed: 40 }).steps[0].ms, Math.round(2000 * P.pace(40)));
+
+/* ---- People's own commands ---- */
+const own = [{ say: 'Dance', do: 'base left then base right then default' }, { say: 'wave', do: 'elbow 60' }, { say: 'loop', do: 'loop' }];
+const types = t => { const r = P.parse(t, { own }); return r && r.steps.map(s => s.type); };
+ok('own command runs its steps', types('saarthi dance'), ['joint', 'joint', 'default']);
+ok('own command can replace a built-in one', types('wave'), ['joint']);
+ok('own command can\'t call itself', types('loop'), null);
+ok('stop still stops', types('stop dance'), ['stop']);
+ok('unknown without it', P.parse('dance'), null);
+ok('good command is accepted', P.ownProblem('dance', own[0].do), '');
+ok('bad commands are refused', [['', 'base left'], ['stop now', 'base left'], ['default', 'base left'], ['voice mode', 'base left'], ['dance', 'fly away'], ['dance', 'stop'], ['dance', '']].map(([a, b]) => P.ownProblem(a, b) !== ''), Array(7).fill(true));
 
 /* ---- The practice rover ---- */
 const start = () => { const heard = [], r = new Rover(m => heard.push(m)); return { r, heard, go: ms => { for (let t = 0; t < ms; t += 40) r.tick(40); } }; };
@@ -68,10 +82,18 @@ for (const [name, plan] of Object.entries(Arm.MOVES)) {
   ok('"' + name + '" never hits the rover or the floor', hits, 0);
 }
 
+/* ---- The advice in the caution note ---- */
+let unsafe = 0;
+for (let b = 0; b <= 180; b += 5) for (let sh = 0; sh <= 165; sh += 5) for (const g of [55, 90, 125]) if (Arm.depth([b, sh, 90, g]) > 0) unsafe++;
+ok('elbow at 90 is clear for any base and shoulder up to 165', unsafe, 0);
+ok('shoulder and elbow both bent is refused', [Arm.depth([90, 0, 10, 90]) > 0, Arm.depth([90, 165, 150, 90]) > 0], [true, true]);
+
 /* ---- The website and the firmware hold the same numbers ---- */
 const ino = require('fs').readFileSync(__dirname + '/../firmware/Saarthi_Rover_BLE/Saarthi_Rover_BLE.ino', 'utf8').split('[guard]')[1].split('[/guard]')[0];
 const js = require('fs').readFileSync(__dirname + '/../js/arm.js', 'utf8');
 const digits = (text, from, to) => text.split(from)[1].split(to)[0].replace(/\/\/.*/g, '').match(/-?\d+(\.\d+)?/g).map(Number);
 ok('same boxes', digits(js, 'SOLID = [', '];'), digits(ino, 'SOLID[] = {', '\n};'));
 ok('same points', digits(js, 'points = [', '];'), digits(ino, 'P[][3] = {', '\n  };'));
+const gap = t => +t.match(/BODY_GAP = (\d+)/)[1];
+ok('same gap', gap(js), gap(ino));
 console.log(process.exitCode ? 'Some tests FAILED' : 'All ' + n + ' tests passed');

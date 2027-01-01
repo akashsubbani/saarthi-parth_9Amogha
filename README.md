@@ -19,20 +19,19 @@ The symbols move with the rover. In voice mode the chakra floats around the rove
 
 1. In Arduino IDE 2, add `https://espressif.github.io/arduino-esp32/package_esp32_index.json` under **File > Preferences > Additional boards manager URLs**, then install **esp32 by Espressif Systems** in the Boards Manager. No other library is needed.
 2. Open `firmware/Saarthi_Rover_BLE/Saarthi_Rover_BLE.ino`, choose the board **DOIT ESP32 DEVKIT V1** and the port, and upload. If it stops at "Connecting...", hold the BOOT button.
-3. This replaces the older Wi-Fi firmware. The wiring is the same.
+3. This replaces the older Wi-Fi firmware. The wiring has changed, so check it against this table.
 
 | ESP32 pin | Goes to |
 | --- | --- |
-| GPIO 25, 26, 27 | L298N ENA, IN1, IN2 (left wheels on OUT1, OUT2) |
-| GPIO 14, 32, 33 | L298N ENB, IN3, IN4 (right wheels on OUT3, OUT4) |
-| GPIO 21, 22 | PCA9685 SDA, SCL |
-| 3V3 | PCA9685 VCC |
+| GPIO 27, 13, 14 | L298N ENA, IN1, IN2 (left wheels on OUT1, OUT2) |
+| GPIO 23, 26, 4 | L298N ENB, IN3, IN4 (right wheels on OUT3, OUT4) |
+| GPIO 12, 33, 25, 15 | Servo signal wires: base, shoulder, elbow, gripper |
 | VIN | L298N 5V |
 | GND | Every ground joined together |
 
-PCA9685 channels: 0 base, 1 shoulder, 2 elbow, 3 gripper. The servos get 6 V on V+ from a buck converter of at least 3 A, never from the ESP32. Take the two small jumpers off ENA and ENB. Switch the battery off before plugging in USB.
+The servos plug straight into the ESP32 pins; no PCA9685 board is used. They get 6 V on their red wires from a buck converter of at least 3 A, never from the ESP32. Take the two small jumpers off ENA and ENB. Switch the battery off before plugging in USB.
 
-**When it is switched on, all four servos go to 90 degrees.** Fit the servo horns in that position: arm facing forward and straight up, jaws half open. The collision check depends on this.
+**Every time it is switched on, all four servos go to the default position, 90 degrees.** The shoulder and elbow move first, and they move quickly, so keep clear. Fit the servo horns in that position: arm facing forward and straight up, jaws half open. The collision check depends on this.
 
 ## 2. Put the website on Vercel
 
@@ -55,7 +54,9 @@ PCA9685 channels: 0 base, 1 shoulder, 2 elbow, 3 gripper. The servos get 6 V on 
 | --- | --- |
 | "base left", "shoulder up", "elbow down", "gripper open" | moves that servo by 25 degrees, or opens or closes the gripper |
 | "elbow 60", "base left 40 degrees", "shoulder up a little" | moves it to, or by, that much |
-| "arm up", "pick it up", "put it down", "arm home", "carry", "wave" | moves the whole arm |
+| "arm up", "pick it up", "put it down", "carry", "wave" | moves the whole arm |
+| "default" | stops the wheels and moves all four servos to 90 degrees |
+| "position 90 60 80 90" | moves base, shoulder, elbow and gripper together |
 | "save position", "play my moves" | records arm positions and plays them back |
 | "go forward", "go back 50 cm", "turn right 45 degrees", "keep going forward" | drives |
 | "go forward 30 cm then pick it up" | one after the other |
@@ -66,9 +67,15 @@ Many Hindi words work too, such as "aage chalo", "haath upar" and "ruko". Choose
 
 "Pick it up" reaches the floor about 5 cm in front of the bumper. How far voice closes the gripper is in **Settings**.
 
+## Your own commands
+
+Tap **Add or change** under **My commands**. Type the words you want to say, then what the rover should do, such as "base left then elbow 60 then default". **Add the arm's position now** fills in where the arm is. Say or type your words in voice mode, or tap their button in either mode. Commands are kept in that browser on that device. "Stop", "default" and the mode words can't be replaced.
+
 ## Safety built in
 
 - The arm stops before it hits the rover's deck, wheels, boards or the floor. This was worked out from the 3D model, so test it slowly on the real one.
+- It also keeps 8 mm clear of the rover itself. This only works if every servo horn was fitted at 90 degrees.
+- **Be careful with the shoulder and elbow.** If the shoulder is bent, bending the elbow too can hit the chassis. Keep the elbow near 90 while the shoulder is below 45 or above 135, and don't take the shoulder past 165. To get clear, move the shoulder towards 90 first, or use **Default**.
 - The rover stops if Bluetooth drops, if the page is closed or hidden, or if the page goes quiet for 1.5 seconds.
 
 ## Changing the colours

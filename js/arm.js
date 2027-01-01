@@ -27,6 +27,7 @@
     [26, 98, 68, -100, -69], [26, 98, 68, 69, 100], [-98, -26, 68, -100, -69], [-98, -26, 68, 69, 100],
     [-80, -30, 88, 12, 60], [-81, -9, 76, -64, -20], [11, 79, 75, -66, -34], [-14, 14, 67, 21, 70], [11, 79, 88, -34, 34],
   ];
+  const BODY_GAP = 8;  // mm to stay clear of the rover itself (not the floor)
   function depth(j) {
     const rad = Math.PI / 180, yaw = (j[0] - 90) * rad, s = j[1] * rad, f = (j[1] + j[2] - 90) * rad;
     const cy = Math.cos(yaw), sy = Math.sin(yaw), cf = Math.cos(f), sf = Math.sin(f), open = j[3] - 90;
@@ -44,7 +45,7 @@
     for (const p of points) {
       const r = ex + p[0] * cf - p[1] * sf, y = ey + p[0] * sf + p[1] * cf;
       const x = 45 + r * cy + p[2] * sy, z = p[2] * cy - r * sy;
-      for (const b of SOLID) worst = Math.max(worst, Math.min(x - b[0], b[1] - x, z - b[3], b[4] - z, b[2] - y));
+      SOLID.forEach((b, i) => { worst = Math.max(worst, Math.min(x - b[0], b[1] - x, z - b[3], b[4] - z, b[2] - y) + (i ? BODY_GAP : 0)); });
     }
     return worst;
   }

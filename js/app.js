@@ -44,7 +44,7 @@ function showStatus() {
   const link = document.body.dataset.link;
   const busy = state.drive !== 'STOP' ? WORDS[state.drive] : state.armMoving ? 'Arm moving' : '';
   $('status').textContent = link === 'seeking' ? 'Connecting' : link === 'on'
-    ? (state.noArm ? 'Connected, no arm board' : busy || 'Connected')
+    ? (state.noArm ? 'Connected, no arm' : busy || 'Connected')
     : busy ? 'Practising: ' + busy.toLowerCase() : 'No rover connected, practising';
 }
 // Replies from the real rover and the practice rover both come here.
@@ -52,7 +52,7 @@ function fromRover(raw) {
   const p = raw.trim().split(' ');
   if (p[0] === 'STAT') showDrive(WORDS[p[1]] ? p[1] : 'STOP');
   else if (p[0] === 'A' && p[1] === 'NONE') {
-    if (!state.noArm) warn('The rover can\'t find its servo board (PCA9685). Check its SDA, SCL, VCC and GND wires.');
+    if (!state.noArm) warn('The rover couldn\'t start its servos. Switch it off and on again.');
     state.noArm = true; state.armMoving = false; motifs.set({ arm: false }); settle(false); showStatus();
   } else if (p[0] === 'A') {
     const a = p.slice(1, 5).map(Number);
@@ -65,7 +65,7 @@ function fromRover(raw) {
     showJoints(); showStatus();
   } else if (p[0] === 'DONE') settle(true, 'DONE');
   else if (p[0] === 'REACHED') settle(true, 'REACHED');
-  else if (p[0] === 'LIMIT') { warn('Stopped: the arm would hit the rover or the floor. Say "arm home" to lift it clear.'); state.target = state.at.slice(); settle(false); }
+  else if (p[0] === 'LIMIT') { warn('Stopped: the arm is too close to the rover or the floor. ' + (mode === 'remote' ? 'Tap Default' : 'Say "default"') + ' to lift it clear.'); state.target = state.at.slice(); settle(false); }
   else if (p[0] === 'TIMEOUT') settle(false);
 }
 
@@ -173,7 +173,7 @@ function until(what, cmd, ms) {
 }
 const pause = ms => new Promise(r => setTimeout(r, ms));
 async function moveArm(to, mine) {
-  if (state.noArm) { warn('The rover can\'t find its servo board, so the arm can\'t move.'); return false; }
+  if (state.noArm) { warn('The rover couldn\'t start its servos, so the arm can\'t move.'); return false; }
   const target = to.map((v, c) => (v < 0 ? state.target[c] : Arm.clamp(v, c)));
   const far = Math.max(...target.map((v, c) => Math.abs(v - state.at[c])));
   state.target = target;
@@ -197,7 +197,11 @@ async function run(steps) {
     else if (s.type === 'play') good = await playMoves(mine);
     else if (s.type === 'arm') {
       for (const pose of Arm.MOVES[s.move](state.target, cfg.grip)) { good = await moveArm(pose, mine); if (!good) break; }
-    } else if (s.type === 'joint') {
+    } else if (s.type === 'default') {
+      send('S');
+      for (const pose of Arm.MOVES.home(state.target)) { good = await moveArm(pose, mine); if (!good) break; }
+    } else if (s.type === 'pose') good = await moveArm(s.to, mine);
+    else if (s.type === 'joint') {
       const to = [-1, -1, -1, -1], from = state.target[s.joint];
       to[s.joint] = Arm.clamp(s.to === undefined ? from + s.by : s.joint === 3 && s.to === Arm.SHUT ? cfg.grip : s.to, s.joint);
       if (s.to === undefined && to[s.joint] === from) warn('The ' + Arm.JOINTS[s.joint] + ' can\'t go any further that way.');
@@ -305,8 +309,46 @@ const angles = Arm.JOINTS.map((name, c) => {
   $('servoTalk').append(dt, dd);
   return out;
 });
-function showJoints() { sliders.forEach(s => s.show()); angles.forEach((o, c) => { o.textContent = Math.round(state.at[c]) + '°'; }); }
+// The caution under the sliders turns red when the arm is, or is about to be, close to something.
+const CARE = ['Careful: if the shoulder is bent, bending the elbow too can hit the chassis. Keep the elbow near 90°.', 'Too close to the rover or the floor. Move the shoulder towards 90° first.'];
+function showCare() {
+  const near = Math.max(Arm.depth(state.at), Arm.depth(state.target)) > -5, el = $('armCare');
+  el.classList.toggle('near', near);
+  if (el.textContent !== CARE[+near]) el.textContent = CARE[+near];
+}
+function showJoints() { showCare(); sliders.forEach(s => s.show()); angles.forEach((o, c) => { o.textContent = Math.round(state.at[c]) + '°'; }); }
 document.querySelectorAll('[data-move]').forEach(b => { b.onclick = () => run([{ type: 'arm', move: b.dataset.move }]).then(showJoints); });
+
+$('defaultBtn').onclick = () => run([{ type: 'default' }]).then(showJoints);
+
+/* ---------- My commands ---------- */
+let own = store.get('commands', []), changing = -1;
+own = Array.isArray(own) ? own.filter(c => c && typeof c.say === 'string' && typeof c.do === 'string') : [];
+const button = (text, act, label) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = text; b.onclick = act; if (label) b.setAttribute('aria-label', label); return b; };
+function showOwn() {
+  document.querySelectorAll('.ownList').forEach(box => box.replaceChildren(...own.map(c => button(c.say, () => {
+    const cmd = parse(c.say);
+    if (cmd) run(cmd.steps).then(showJoints); else warn('"' + c.say + '" no longer works. Change what it does.');
+  }))));
+  $('ownRows').replaceChildren(...own.map((c, i) => {
+    const row = document.createElement('li'), words = document.createElement('div'), name = document.createElement('b'), does = document.createElement('span');
+    name.textContent = c.say; does.textContent = c.do; words.append(name, does);
+    row.append(words, button('Change', () => editOwn(i), 'Change ' + c.say), button('Delete', () => { own.splice(i, 1); keepOwn(); editOwn(-1); }, 'Delete ' + c.say));
+    return row;
+  }));
+}
+function keepOwn() { store.set('commands', own); showOwn(); }
+function editOwn(i) { changing = i; $('ownSay').value = i < 0 ? '' : own[i].say; $('ownDo').value = i < 0 ? '' : own[i].do; $('ownNote').textContent = ''; if (i >= 0) $('ownSay').focus(); }
+document.querySelectorAll('.ownOpen').forEach(b => { b.onclick = () => { editOwn(-1); $('own').showModal(); }; });
+$('ownHere').onclick = () => { const was = $('ownDo').value.trim(); $('ownDo').value = (was ? was + ' then ' : '') + 'position ' + state.at.map(Math.round).join(' '); };
+$('ownForm').onsubmit = e => {
+  e.preventDefault();
+  const c = { say: $('ownSay').value.trim(), do: $('ownDo').value.trim() }, same = o => Parser.phrase(o.say) === Parser.phrase(c.say);
+  const problem = Parser.ownProblem(c.say, c.do) || (own.some((o, i) => i !== changing && same(o)) ? 'You already have a command with those words.' : changing < 0 && own.length >= 30 ? '30 commands is the most it can keep.' : '');
+  if (problem) { $('ownNote').textContent = problem; return; }
+  if (changing < 0) own.push(c); else own[changing] = c;
+  keepOwn(); editOwn(-1); $('ownNote').textContent = 'Saved "' + c.say + '".';
+};
 
 /* ---------- My moves ---------- */
 let mine = store.get('moves', []);
@@ -385,7 +427,7 @@ function listen() {
   };
   try { r.start(); rec = r; } catch { again(); }
 }
-const parse = t => Parser.parse(t, { turnMs: cfg.turnMs, cmPerSec: cfg.cm2s / 2, speed: state.speed });
+const parse = t => Parser.parse(t, { turnMs: cfg.turnMs, cmPerSec: cfg.cm2s / 2, speed: state.speed, own });
 // The microphone offers several guesses; the first one that makes sense is used.
 function obey(guesses) {
   const text = (guesses.find(parse) || guesses[0]).trim(), cmd = parse(text), first = cmd && cmd.steps[0].type;
@@ -436,6 +478,6 @@ async function keepAwake() { try { if (rx && !document.hidden && (!lock || lock.
 document.addEventListener('visibilitychange', () => { if (document.hidden) { hold(''); stopAll(); closeMic(); } else { keepAwake(); again(); } });
 addEventListener('pagehide', () => { send('X'); });
 
-setLink('practice'); setMode('remote'); showSpeed(); showJoints(); showMine(); startPractice();
+setLink('practice'); setMode('remote'); showSpeed(); showJoints(); showMine(); showOwn(); startPractice();
 import('./rover3d.js').then(m => m.createRover($('view'))).then(v => { view = v; motifs.flutePoint = v.flutePoint; v.setArm(state.at); showTheme(); showVoice(); })
   .catch(() => { const p = document.createElement('p'); p.textContent = 'This device can\'t show the 3D rover. Everything else works.'; $('view').append(p); });
